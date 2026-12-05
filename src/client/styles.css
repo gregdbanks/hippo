@@ -702,3 +702,39 @@ body {
 .settings-suggest .settings-row { padding: 0.4rem 0; }
 .settings-more { all: unset; cursor: pointer; color: #6ea8fe; font-size: 0.82rem; }
 .settings-more:hover { text-decoration: underline; }
+
+/* Map: radial view */
+.map-radial-panel { display: flex; flex-direction: column; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; height: calc(100vh - 290px); min-height: 480px; overflow: hidden; }
+.radial-bar { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 0.5rem; border-bottom: 1px solid #222736; }
+.radial-bar .view-tabs { margin: 0; }
+.radial-bar .view-tabs button { display: inline-flex; align-items: center; gap: 0.3rem; }
+.radial-hint { font-size: 0.72rem; color: #666; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radial-host { position: relative; flex: 1; min-height: 0; }
+.radial-svg { display: block; width: 100%; height: 100%; cursor: grab; }
+.radial-svg:active { cursor: grabbing; }
+.radial-link { fill: none; stroke: #2e3445; stroke-width: 1.2px; }
+.radial-dep { fill: none; stroke: #b07cff; stroke-opacity: 0.3; stroke-width: 1.3px; pointer-events: none; transition: stroke-opacity 0.2s, stroke-width 0.2s; }
+.radial-dep.hi { stroke-opacity: 0.95; stroke-width: 2px; }
+.radial-dep.lo { stroke-opacity: 0.06; }
+.radial-node { cursor: pointer; color: #6ea8fe; }
+.radial-node > * { transition: opacity 0.2s; }
+.radial-node.link { color: #8b8fa3; }
+.radial-node.faded > * { opacity: 0.2; }
+.radial-halo { fill: none; stroke: none; }
+.radial-node.selected .radial-halo { fill: rgba(110, 168, 254, 0.16); stroke: #6ea8fe; stroke-width: 1.5px; }
+.radial-ring { fill: #161b26; stroke: currentColor; stroke-width: 2px; }
+.radial-node.closed .radial-ring { stroke-dasharray: 3 2; }
+.radial-node.file .radial-ring { fill: currentColor; stroke: #161b26; stroke-width: 1px; }
+.radial-node.dim .radial-ring { opacity: 0.5; }
+.radial-node.center .radial-ring { fill: #6ea8fe; stroke: #6ea8fe; }
+.radial-glyph { color: #d5d8e0; pointer-events: none; }
+.radial-node.center .radial-glyph { color: #0b0f17; }
+.radial-label text { font-size: 12px; fill: #c5c8d0; paint-order: stroke; stroke: #161b26; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.radial-node.folder .radial-label text { font-weight: 600; fill: #fff; }
+.radial-node.selected .radial-label text { fill: #6ea8fe; font-weight: 600; }
+.radial-count { fill: #666; font-weight: 500; font-size: 10px; }
+.radial-tip { position: absolute; z-index: 3; pointer-events: none; background: #1f2433; border: 1px solid #2a2f3e; border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.75rem; color: #c5c8d0; max-width: 280px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+.radial-tip-title { color: #fff; font-weight: 600; margin-bottom: 0.1rem; }
+.radial-tip-line { color: #8b8fa3; }
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+@media (max-width: 900px) { .map-radial-panel { height: 70vh; min-height: 420px; } }

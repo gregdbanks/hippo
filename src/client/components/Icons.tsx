@@ -46,3 +46,15 @@ export function Icon({ name, className = '' }: { name: string; className?: strin
     </svg>
   );
 }
+
+export function IconSprite({ prefix }: { prefix: string }) {
+  return (
+    <svg className="icon-sprite" aria-hidden="true" width={0} height={0}>
+      <defs>
+        {(Object.keys(PATHS) as IconName[]).map(name => (
+          <g key={name} id={`${prefix}-${name}`} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">{PATHS[name]}</g>
+        ))}
+      </defs>
+    </svg>
+  );
+}

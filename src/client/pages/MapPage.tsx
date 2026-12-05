@@ -5,6 +5,7 @@ import { useInventory } from '../hooks/useInventory';
 import { Gauge } from '../components/Gauge';
 import { FOLDER_ICONS, Icon } from '../components/Icons';
 import { NewFileButtons } from '../components/NewFileForm';
+import { RadialMap } from '../components/RadialMap';
 import { ReferencesPanel } from '../components/ReferencesPanel';
 import {
   KIND_ICON,
@@ -408,10 +409,14 @@ export default function MapPage() {
       </div>
 
       <div className="map-layout">
-        <div className="map-tree-panel tree">
-          <TreeItems nodes={[model.files]} inSkills={false} ctx={ctx} />
-          <TreeItems nodes={[model.skills]} inSkills ctx={ctx} />
-        </div>
+        {activeView === 'radial' ? (
+          <RadialMap home={data.home} files={model.files} skills={model.skills} skillByPath={model.skillByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
+        ) : (
+          <div className="map-tree-panel tree">
+            <TreeItems nodes={[model.files]} inSkills={false} ctx={ctx} />
+            <TreeItems nodes={[model.skills]} inSkills ctx={ctx} />
+          </div>
+        )}
         <aside className="map-detail">
           {!node && <Legend />}
           {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}

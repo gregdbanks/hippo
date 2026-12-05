@@ -359,7 +359,7 @@ export type MapView = 'tree' | 'radial' | 'layers' | 'constellation';
 
 export const MAP_VIEWS: { id: MapView; label: string; icon: IconName; ready: boolean }[] = [
   { id: 'tree', label: 'Tree', icon: 'tree', ready: true },
-  { id: 'radial', label: 'Radial', icon: 'radial', ready: false },
+  { id: 'radial', label: 'Radial', icon: 'radial', ready: true },
   { id: 'layers', label: 'Layers', icon: 'layers', ready: false },
   { id: 'constellation', label: 'Constellation', icon: 'constellation', ready: false },
 ];
