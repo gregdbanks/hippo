@@ -24,6 +24,8 @@ pub struct MapOverrides {
     pub folders: BTreeMap<String, FolderOverride>,
     pub skills: BTreeMap<String, String>,
     pub categories: Vec<CustomCategory>,
+    pub sources: BTreeMap<String, String>,
+    pub skill_sources: BTreeMap<String, String>,
 }
 
 const FILE: &str = "map-overrides.json";
@@ -52,12 +54,30 @@ pub fn set_folder(dir: &Path, path: &str, icon: Option<String>, label: Option<St
 
 pub fn set_skill(dir: &Path, name: &str, category: Option<String>) -> Result<MapOverrides, String> {
     let mut current = read(dir);
-    match category.filter(|c| !c.is_empty()) {
-        Some(c) => current.skills.insert(name.to_string(), c),
-        None => current.skills.remove(name),
-    };
+    set_or_remove(&mut current.skills, name, category);
     write(dir, &current)?;
     Ok(current)
+}
+
+pub fn set_source(dir: &Path, prefix: &str, label: Option<String>) -> Result<MapOverrides, String> {
+    let mut current = read(dir);
+    set_or_remove(&mut current.sources, prefix, label);
+    write(dir, &current)?;
+    Ok(current)
+}
+
+pub fn set_skill_source(dir: &Path, name: &str, label: Option<String>) -> Result<MapOverrides, String> {
+    let mut current = read(dir);
+    set_or_remove(&mut current.skill_sources, name, label);
+    write(dir, &current)?;
+    Ok(current)
+}
+
+fn set_or_remove(map: &mut BTreeMap<String, String>, key: &str, value: Option<String>) {
+    match value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+        Some(v) => map.insert(key.to_string(), v),
+        None => map.remove(key),
+    };
 }
 
 #[cfg(test)]
@@ -85,6 +105,20 @@ mod tests {
         set_folder(&dir, "/Users/x/work", None, Some("".into())).unwrap();
         set_skill(&dir, "wand", None).unwrap();
         assert_eq!(read(&dir), MapOverrides::default());
+    }
+
+    #[test]
+    fn source_labels_round_trip_and_clear() {
+        let tmp = tempfile::tempdir().unwrap();
+        set_source(tmp.path(), "/Users/x/shared", Some("Team kit".into())).unwrap();
+        set_skill_source(tmp.path(), "wand", Some("Mina (kit #7)".into())).unwrap();
+        let got = read(tmp.path());
+        assert_eq!(got.sources["/Users/x/shared"], "Team kit");
+        assert_eq!(got.skill_sources["wand"], "Mina (kit #7)");
+
+        set_source(tmp.path(), "/Users/x/shared", Some("".into())).unwrap();
+        set_skill_source(tmp.path(), "wand", None).unwrap();
+        assert_eq!(read(tmp.path()), MapOverrides::default());
     }
 
     #[test]

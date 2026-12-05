@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { ConfigFile, Inventory, MapOverrides, Project } from '../types';
 import {
   CATEGORIES,
+  NO_OVERRIDES,
   buildTree,
   categoriesWith,
   categorize,
+  customLabels,
+  fileSource,
   folderIds,
   indexTree,
+  matchesSource,
   readMapView,
   skillTree,
   skillInfos,
   skillOrigin,
   skillsByCategory,
+  sourceLabels,
   visibleIds,
   writeMapView,
   type TreeFolder,
@@ -39,6 +44,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     issues: [],
     linkTarget: null,
     mirroredFrom: null,
+    addedBy: null,
     references: [],
     ...over,
   };
@@ -92,7 +98,7 @@ describe('categorize', () => {
   });
 
   it('lets a local override move a skill, including to a custom category', () => {
-    const overrides: MapOverrides = { folders: {}, skills: { zebra: 'design', wand: 'ops', 'pr-launcher': 'nope' }, categories: [{ id: 'ops', label: 'Ops', icon: 'cog' }] };
+    const overrides: MapOverrides = { ...NO_OVERRIDES, skills: { zebra: 'design', wand: 'ops', 'pr-launcher': 'nope' }, categories: [{ id: 'ops', label: 'Ops', icon: 'cog' }] };
     expect(categorize('zebra', '', overrides)).toBe('design');
     expect(categorize('wand', '', overrides)).toBe('ops');
     expect(categorize('pr-launcher', '', overrides)).toBe('ship');
@@ -221,7 +227,7 @@ describe('buildTree', () => {
   });
 
   it('applies local icon and label overrides to folders', () => {
-    const overrides: MapOverrides = { folders: { [`${home}/code`]: { icon: 'rocket', label: 'Work' } }, skills: {}, categories: [] };
+    const overrides: MapOverrides = { ...NO_OVERRIDES, folders: { [`${home}/code`]: { icon: 'rocket', label: 'Work' } } };
     const code = buildTree(inv, overrides).children.find((c): c is TreeFolder => c.type === 'folder' && c.id === '~/code')!;
     expect(code.icon).toBe('rocket');
     expect(code.name).toBe('Work');
@@ -261,6 +267,51 @@ describe('buildTree', () => {
     expect(ids?.has(folder(root, 'code').id)).toBe(false);
     expect(visibleIds(root, '')).toBeNull();
     expect(folderIds(root)).toContain(folder(root, 'code').id);
+  });
+});
+
+describe('fileSource', () => {
+  const wand = file(`${home}/code/shop/.claude/skills/wand/SKILL.md`, { addedBy: { author: 'Mina Okafor', repo: 'shop' } });
+  const labelled: MapOverrides = { ...NO_OVERRIDES, sources: { [`${home}/code`]: 'Team kit', [`${home}/code/shop`]: 'Shop crew' }, skillSources: { wand: 'Mina (kit #7)' } };
+
+  it('names the git author when nothing else labels the file', () => {
+    expect(fileSource(wand, NO_OVERRIDES)).toEqual({ label: 'Mina Okafor', note: 'added by Mina Okafor in shop' });
+    expect(fileSource(file(`${home}/.claude/skills/loose/SKILL.md`), NO_OVERRIDES)).toBeNull();
+  });
+
+  it('prefers a skill label, then the longest whole-folder prefix', () => {
+    expect(fileSource(wand, labelled)).toEqual({ label: 'Mina (kit #7)', note: 'Mina (kit #7)' });
+    expect(fileSource(wand, { ...labelled, skillSources: {} })?.label).toBe('Shop crew');
+    expect(fileSource(file(`${home}/code/other/.claude/rules/a.md`, { kind: 'rule' }), labelled)?.label).toBe('Team kit');
+    expect(fileSource(file(`${home}/codex/.claude/rules/a.md`, { kind: 'rule' }), labelled)).toBeNull();
+    expect(fileSource(file(`${home}/code/CLAUDE.md`), labelled)).toBeNull();
+  });
+
+  it('lists distinct labels for chips and suggestions', () => {
+    const sources = new Map([[wand.path, fileSource(wand, labelled)!], ['x', { label: 'Team kit', note: '' }], ['y', { label: 'Team kit', note: '' }]]);
+    expect(sourceLabels(sources)).toEqual(['Mina (kit #7)', 'Team kit']);
+    expect(customLabels(labelled)).toEqual(['Mina (kit #7)', 'Shop crew', 'Team kit']);
+  });
+
+  it('matches files against the source filter', () => {
+    const mine = skillInfos(inventory({ claudeGlobal: [file(`${home}/.claude/skills/loose/SKILL.md`)] }))[0];
+    const shared = skillInfos(inventory({ projects: [project(`${home}/code/shop`, [wand])] }))[0];
+    expect(matchesSource({ kind: 'all' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(true);
+    expect(matchesSource({ kind: 'mine' }, mine, null)).toBe(true);
+    expect(matchesSource({ kind: 'mine' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(false);
+    expect(matchesSource({ kind: 'mine' }, undefined, null)).toBe(false);
+    expect(matchesSource({ kind: 'label', label: 'Mina Okafor' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(true);
+    expect(matchesSource({ kind: 'label', label: 'Team kit' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(false);
+  });
+
+  it('narrows the visible tree to files a predicate keeps', () => {
+    const inv = inventory({ claudeGlobal: [file(`${home}/.claude/CLAUDE.md`), file(`${home}/.claude/skills/loose/SKILL.md`)], projects: [project(`${home}/code/shop`, [wand])] });
+    const root = buildTree(inv);
+    const ids = visibleIds(root, '', node => node.file.path === wand.path);
+    expect(ids?.has(wand.path)).toBe(true);
+    expect(ids?.has(`${home}/.claude/CLAUDE.md`)).toBe(false);
+    expect(ids?.has(`${home}/.claude/skills/loose/SKILL.md`)).toBe(false);
+    expect(ids?.has(root.id)).toBe(true);
   });
 });
 

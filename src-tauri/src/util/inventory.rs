@@ -1,5 +1,6 @@
 use crate::util::budget::{self, Budget};
 use crate::util::config_paths::{Kind, Tool};
+use crate::util::sources::{AddedBy, GitAuthors};
 use crate::util::unity::{is_mirrored, mirror_plan, MirrorItem, MIRROR_MARKER};
 use std::collections::HashMap;
 use serde::Serialize;
@@ -37,6 +38,7 @@ pub struct ConfigFile {
     pub link_target: Option<String>,
     pub mirrored_from: Option<String>,
     pub references: Vec<Reference>,
+    pub added_by: Option<AddedBy>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,6 +171,14 @@ pub fn build(home: &Path) -> Inventory {
     let mut cursor_global = cursor_global;
     attach_references(home, &mut claude_global, &mut cursor_global, &mut projects);
     projects.sort_by(|a, b| (!a.exists, a.root.to_lowercase()).cmp(&(!b.exists, b.root.to_lowercase())));
+    let mut profiles: Vec<Profile> = profile_dirs(home).into_iter().map(|root| profile(home, &root)).collect();
+    attach_added_by(
+        claude_global
+            .iter_mut()
+            .chain(cursor_global.iter_mut())
+            .chain(projects.iter_mut().flat_map(|p| p.files.iter_mut()))
+            .chain(profiles.iter_mut().flat_map(|p| p.files.iter_mut())),
+    );
 
     Inventory {
         home: home.to_string_lossy().to_string(),
@@ -176,7 +186,14 @@ pub fn build(home: &Path) -> Inventory {
         claude_global,
         cursor_global,
         projects,
-        profiles: profile_dirs(home).into_iter().map(|root| profile(home, &root)).collect(),
+        profiles,
+    }
+}
+
+fn attach_added_by<'a>(files: impl Iterator<Item = &'a mut ConfigFile>) {
+    let mut authors = GitAuthors::default();
+    for f in files.filter(|f| matches!(f.kind, Kind::Skill | Kind::Rule)) {
+        f.added_by = authors.added_by(Path::new(&f.path));
     }
 }
 
@@ -560,6 +577,7 @@ fn config_file(home: &Path, path: &Path) -> Option<ConfigFile> {
         link_target: std::fs::read_link(path).ok().map(|t| t.to_string_lossy().to_string()),
         mirrored_from: if tool == Tool::Cursor && kind == Kind::Rule { mirrored_source(&content) } else { None },
         references: Vec::new(),
+        added_by: None,
     })
 }
 
@@ -941,6 +959,23 @@ mod tests {
         assert_eq!(inv.cursor_global.len(), 1);
         assert_eq!(inv.cursor_global[0].name, "no-commits.mdc");
         assert_eq!(inv.context_window, 200_000);
+    }
+
+    #[test]
+    fn skills_and_rules_in_a_git_repo_name_who_added_them() {
+        let h = Home::new();
+        h.write("code/shop/CLAUDE.md", "# shop\n");
+        h.write("code/shop/.claude/rules/forms.md", "labels\n");
+        h.write("code/shop/.claude/skills/wand/SKILL.md", "---\nname: wand\ndescription: waves\n---\n");
+        let repo = h.root.join("code/shop");
+        for args in [&["init", "-q"][..], &["add", "."], &["commit", "-q", "-m", "Add config"]] {
+            crate::util::sources::tests::git(&repo, "Mina Okafor", args);
+        }
+        let p = h.project("code/shop");
+        let mina = Some(AddedBy { author: "Mina Okafor".into(), repo: "shop".into() });
+        assert_eq!(file(&p.files, "forms.md").added_by, mina);
+        assert_eq!(file(&p.files, "SKILL.md").added_by, mina);
+        assert_eq!(file(&p.files, "CLAUDE.md").added_by, None);
     }
 
     #[test]

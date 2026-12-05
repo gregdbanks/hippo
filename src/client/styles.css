@@ -571,9 +571,9 @@ body {
 .tree-chevron { all: unset; cursor: pointer; width: 16px; height: 16px; display: inline-grid; place-items: center; color: #666; flex: none; transition: transform 0.2s; }
 .tree-chevron.open { transform: rotate(90deg); }
 .tree-chevron.leaf { visibility: hidden; }
-.tree-name { color: #fff; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 32ch; }
-.tree-note { color: #666; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.tree-meta { margin-left: auto; display: flex; gap: 0.3rem; align-items: center; flex: none; color: #666; font-size: 0.72rem; }
+.tree-name { color: #fff; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 8ch; max-width: 32ch; }
+.tree-note { color: #666; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; }
+.tree-meta { margin-left: auto; display: flex; gap: 0.3rem; align-items: center; flex: 0 4 auto; min-width: 0; color: #666; font-size: 0.72rem; }
 .ico { width: 16px; height: 16px; flex: none; }
 .tree-folder-icon { color: #6ea8fe; }
 .tree-link-icon { color: #8b8fa3; }
@@ -595,6 +595,13 @@ body {
 .badge-copy { background: rgba(243, 156, 18, 0.15); color: var(--level-warn); }
 .badge-category { display: inline-flex; align-items: center; gap: 0.3rem; background: rgba(176, 124, 255, 0.15); color: #b07cff; }
 .badge-category .ico { width: 12px; height: 12px; }
+.badge-source { background: rgba(234, 179, 8, 0.14); color: #e3c56d; max-width: 22ch; min-width: 4ch; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.source-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin: -0.25rem 0 0.75rem; font-size: 0.72rem; color: #666; }
+.source-chips > span { margin-right: 0.2rem; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; }
+.chip-button.active { background: rgba(110, 168, 254, 0.18); color: #fff; outline: 1px solid rgba(110, 168, 254, 0.4); }
+.source-editor { display: flex; gap: 0.3rem; align-items: center; margin-top: 0.4rem; }
+.source-editor input { margin: 0; padding: 0.3rem 0.5rem; font-size: 0.82rem; height: auto; flex: 1; min-width: 0; }
+.source-editor .btn { width: auto; margin: 0; flex: none; }
 .map-detail { position: sticky; top: 1rem; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 1rem; font-size: 0.85rem; max-height: calc(100vh - 2rem); overflow: auto; }
 .main-content .detail-head { display: flex; align-items: center; gap: 0.5rem; color: #fff; font-size: 1rem; margin: 0 0 0.2rem; word-break: break-word; }
 .detail-head .ico { width: 18px; height: 18px; }

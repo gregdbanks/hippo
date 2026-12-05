@@ -14,16 +14,22 @@ import {
   NO_OVERRIDES,
   buildTree,
   categoriesWith,
+  customLabels,
   folderIds,
   indexTree,
+  matchesSource,
   readMapView,
   skillInfos,
   skillTree,
   skillsByCategory,
+  sourceLabels,
+  sourcesByPath,
   visibleIds,
   writeMapView,
+  type FileSource,
   type MapView,
   type SkillInfo,
+  type SourceFilter,
   type TreeFile,
   type TreeFolder,
   type TreeLink,
@@ -40,13 +46,28 @@ interface Model {
   nodes: Map<string, TreeNode>;
   ancestors: Map<string, string[]>;
   skillByPath: Map<string, SkillInfo>;
+  sourceByPath: Map<string, FileSource>;
 }
 
 function buildModel(inv: Inventory, overrides: MapOverrides): Model {
   const infos = skillInfos(inv, overrides);
   const files = buildTree(inv, overrides);
   const skills = skillTree(skillsByCategory(infos, overrides));
-  return { files, skills, ...indexTree([files, skills]), skillByPath: new Map(infos.map(i => [i.file.path, i])) };
+  return { files, skills, ...indexTree([files, skills]), skillByPath: new Map(infos.map(i => [i.file.path, i])), sourceByPath: sourcesByPath(inv, overrides) };
+}
+
+const ALL: SourceFilter = { kind: 'all' };
+
+const sameFilter = (a: SourceFilter, b: SourceFilter) => a.kind === b.kind && (a.kind !== 'label' || b.kind !== 'label' || a.label === b.label);
+
+function sourceChips(model: Model): { filter: SourceFilter; label: string }[] {
+  return [{ filter: ALL, label: 'All' }, { filter: { kind: 'mine' }, label: 'Mine' }, ...sourceLabels(model.sourceByPath).map(label => ({ filter: { kind: 'label' as const, label }, label }))];
+}
+
+function visibleWith(model: Model, query: string, filter: SourceFilter): Set<string> | null {
+  const keep = filter.kind === 'all' ? null : (node: TreeFile) => matchesSource(filter, model.skillByPath.get(node.file.path), model.sourceByPath.get(node.file.path) ?? null);
+  if (!query.trim() && !keep) return null;
+  return new Set([...(visibleIds(model.files, query, keep) ?? []), ...(visibleIds(model.skills, query, keep) ?? [])]);
 }
 
 function defaultExpanded(model: Model, selected: string | null): Set<string> {
@@ -86,6 +107,7 @@ interface TreeContext {
   select: (id: string) => void;
   toggle: (id: string) => void;
   skillByPath: Map<string, SkillInfo>;
+  sourceByPath: Map<string, FileSource>;
 }
 
 function FolderRow({ node, ctx }: { node: TreeFolder; ctx: TreeContext }) {
@@ -109,6 +131,7 @@ function FolderRow({ node, ctx }: { node: TreeFolder; ctx: TreeContext }) {
 function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; ctx: TreeContext }) {
   const f = node.file;
   const info = ctx.skillByPath.get(f.path);
+  const source = ctx.sourceByPath.get(f.path);
   const note = inSkills && info ? (info.calls.length ? `calls ${info.calls.map(c => c.name).join(', ')}` : '') : f.description;
   return (
     <div className={`tree-row ${ctx.selected === node.id ? 'selected' : ''} ${node.copyOf ? 'dim' : ''}`} data-node-id={node.id} onClick={() => ctx.select(node.id)}>
@@ -119,6 +142,7 @@ function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; c
       {note && <span className="tree-note">{note}</span>}
       <span className="tree-meta">
         {node.copyOf && <span className="badge badge-copy">copy</span>}
+        {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
         {inSkills && info ? <span className="badge badge-origin">{info.plugin ?? info.origin}</span> : <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>}
         {!inSkills && f.loading !== 'config' && <span className={`badge badge-load-${f.loading}`} title={f.loadingNote}>{LOADING_LABEL[f.loading]}</span>}
         <span className="mono">{f.lines}</span>
@@ -217,6 +241,30 @@ function IconPicker({ path, overrides, setOverrides }: { path: string; overrides
   );
 }
 
+function SourceEditor({ id, current, overrides, save }: { id: string; current: string | null; overrides: MapOverrides; save: (label: string | null) => void }) {
+  const [text, setText] = useState(current ?? '');
+  const listId = `source-labels-${id}`;
+  return (
+    <form className="source-editor" onSubmit={e => { e.preventDefault(); save(text.trim() || null); }}>
+      <input type="text" list={listId} value={text} placeholder="e.g. a teammate or a team" aria-label="Source label" onChange={e => setText(e.target.value)} />
+      <datalist id={listId}>{customLabels(overrides).map(l => <option key={l} value={l} />)}</datalist>
+      <button type="submit" className="btn btn-primary btn-small" disabled={!text.trim()}>Set</button>
+      {current && <button type="button" className="btn btn-ghost btn-small" onClick={() => save(null)}>Clear</button>}
+    </form>
+  );
+}
+
+function FolderSource({ path, overrides, setOverrides }: { path: string; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void }) {
+  const current = overrides.sources[path] ?? null;
+  return (
+    <div className="detail-section">
+      <h3>Source</h3>
+      <p>{current ? `Everything in here is labelled "${current}".` : 'Label everything in here as ...'}</p>
+      <SourceEditor key={path} id="folder" current={current} overrides={overrides} save={label => saveOverride('set_source_label', { prefix: path, label }, setOverrides)} />
+    </div>
+  );
+}
+
 function FolderDetail({ node, inv, overrides, setOverrides, tool, setTool }: { node: TreeFolder; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; tool: ToolName; setTool: (t: ToolName) => void }) {
   const copies = node.fileCount - Object.values(node.counts).reduce((a, b) => a + b, 0);
   return (
@@ -235,6 +283,7 @@ function FolderDetail({ node, inv, overrides, setOverrides, tool, setTool }: { n
       {node.project && <SessionSection project={node.project} inv={inv} tool={tool} setTool={setTool} />}
       {node.project && <div className="detail-section"><NewFileButtons root={node.project.root} kinds={['claudeRule', 'claudeSkill']} /></div>}
       {node.path && <IconPicker path={node.path} overrides={overrides} setOverrides={setOverrides} />}
+      {node.path && <FolderSource path={node.path} overrides={overrides} setOverrides={setOverrides} />}
     </>
   );
 }
@@ -304,9 +353,20 @@ function CategoryPicker({ info, overrides, setOverrides }: { info: SkillInfo; ov
   );
 }
 
-function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo> }) {
+function FileSourceSection({ f, source, overrides, setOverrides }: { f: ConfigFile; source: FileSource | null; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void }) {
+  return (
+    <div className="detail-section">
+      <h3>Source</h3>
+      <p>{source ? source.note : f.kind === 'skill' ? 'No source yet. Label it to remember who it came from.' : 'Not tracked in git, and no label covers it.'}</p>
+      {f.kind === 'skill' && <SourceEditor key={f.path} id="skill" current={overrides.skillSources[f.name] ?? null} overrides={overrides} save={label => saveOverride('set_skill_source_label', { name: f.name, label }, setOverrides)} />}
+    </div>
+  );
+}
+
+function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, sourceByPath }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo>; sourceByPath: Map<string, FileSource> }) {
   const f = node.file;
   const info = skillByPath.get(f.path);
+  const source = sourceByPath.get(f.path) ?? null;
   return (
     <>
       <h2 className="detail-head"><Icon name={KIND_ICON[f.kind]} className={`kind-${f.kind}`} />{f.kind === 'skill' ? `/${f.name}` : f.name}</h2>
@@ -315,6 +375,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath }:
         <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>
         <span className={`badge badge-tool-${f.tool}`}>{TOOL_LABEL[f.tool]}</span>
         <span className={`badge badge-load-${f.loading}`}>{LOADING_LABEL[f.loading]}</span>
+        {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
       </div>
       {f.issues.map(issue => <div key={issue} className="issue">{issue}</div>)}
       {info && <SkillLinks info={info} inv={inv} overrides={overrides} select={select} />}
@@ -336,6 +397,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath }:
         <p className="muted small">{f.lines} lines, {formatTokens(f.tokens)} tokens{f.budgets.length === 0 ? '. No documented limit.' : '.'}</p>
       </div>
       {info && <CategoryPicker info={info} overrides={overrides} setOverrides={setOverrides} />}
+      {(info || f.kind === 'rule') && <FileSourceSection f={f} source={source} overrides={overrides} setOverrides={setOverrides} />}
       {!info && <ReferencesPanel file={f} inventory={inv} />}
       <Link className="btn btn-primary btn-small" to={editorLink(f.path)}>Open in editor</Link>
     </>
@@ -348,6 +410,7 @@ export default function MapPage() {
   const [view, setView] = useState<MapView>(() => readMapView());
   const [overrides, setOverrides] = useState<MapOverrides>(NO_OVERRIDES);
   const [query, setQuery] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>(ALL);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [selected, setSelected] = useState<string | null>(params.get('select'));
   const [tool, setTool] = useState<ToolName>('claude');
@@ -364,7 +427,7 @@ export default function MapPage() {
   if (!data || !model) return null;
 
   const open = expanded ?? defaultExpanded(model, selected);
-  const visible = query.trim() ? new Set([...(visibleIds(model.files, query) ?? []), ...(visibleIds(model.skills, query) ?? [])]) : null;
+  const visible = visibleWith(model, query, sourceFilter);
   const activeView = MAP_VIEWS.find(v => v.id === view)?.ready ? view : 'tree';
   const chooseView = (v: MapView) => { writeMapView(localStorage, v); setView(v); };
   const select = (id: string) => {
@@ -385,6 +448,7 @@ export default function MapPage() {
     select,
     toggle,
     skillByPath: model.skillByPath,
+    sourceByPath: model.sourceByPath,
   };
   const node = selected ? model.nodes.get(selected) ?? null : null;
 
@@ -407,10 +471,16 @@ export default function MapPage() {
         <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills)]))}>Expand all</button>
         <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set())}>Collapse all</button>
       </div>
+      <div className="source-chips" role="radiogroup" aria-label="Source">
+        <span>Source</span>
+        {sourceChips(model).map(c => (
+          <button key={c.label} type="button" role="radio" aria-checked={sameFilter(sourceFilter, c.filter)} className={`chip-button ${sameFilter(sourceFilter, c.filter) ? 'active' : ''}`} onClick={() => setSourceFilter(c.filter)}>{c.label}</button>
+        ))}
+      </div>
 
       <div className="map-layout">
         {activeView === 'radial' ? (
-          <RadialMap home={data.home} files={model.files} skills={model.skills} skillByPath={model.skillByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
+          <RadialMap home={data.home} files={model.files} skills={model.skills} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
         ) : (
           <div className="map-tree-panel tree">
             <TreeItems nodes={[model.files]} inSkills={false} ctx={ctx} />
@@ -420,7 +490,7 @@ export default function MapPage() {
         <aside className="map-detail">
           {!node && <Legend />}
           {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
-          {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} />}
+          {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} />}
           {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
         </aside>
       </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, IconSprite } from './Icons';
 import { fitRadial, renderRadial, type RadialScene } from './radialCanvas';
-import { KIND_WHAT, type SkillInfo, type TreeFolder, type TreeNode } from '../lib/configmap';
+import { KIND_WHAT, type FileSource, type SkillInfo, type TreeFolder, type TreeNode } from '../lib/configmap';
 import { KIND_LABEL, displayPath } from '../lib/format';
 import { categoryColor, layoutRadial, skillEdges } from '../lib/radial';
 
@@ -12,6 +12,7 @@ interface Props {
   files: TreeFolder;
   skills: TreeFolder;
   skillByPath: Map<string, SkillInfo>;
+  sourceByPath: Map<string, FileSource>;
   open: Set<string>;
   visible: Set<string> | null;
   selected: string | null;
@@ -32,15 +33,16 @@ function followSelection(selected: string | null, set: (w: Wheel) => void): () =
   return () => undefined;
 }
 
-function tipLines(home: string, skillByPath: Map<string, SkillInfo>, node: TreeNode): string[] {
+function tipLines(p: SceneInput, node: TreeNode): string[] {
   if (node.type === 'folder') return [node.name, node.blurb, `${node.fileCount} ${node.fileCount === 1 ? 'file' : 'files'} inside`];
-  if (node.type === 'link') return [node.name, `Shared with ${displayPath(home, node.target)}`];
+  if (node.type === 'link') return [node.name, `Shared with ${displayPath(p.home, node.target)}`];
   const f = node.file;
-  const info = skillByPath.get(f.path);
+  const info = p.skillByPath.get(f.path);
+  const source = p.sourceByPath.get(f.path)?.note ?? '';
   if (f.kind === 'skill' && info) {
-    return [`/${f.name}`, f.description || KIND_WHAT.skill, `Calls ${info.calls.length}, called by ${info.calledBy.length}, triggered from ${info.triggers.length}`];
+    return [`/${f.name}`, f.description || KIND_WHAT.skill, `Calls ${info.calls.length}, called by ${info.calledBy.length}, triggered from ${info.triggers.length}`, source].filter(Boolean);
   }
-  return [f.name, f.description, `${KIND_LABEL[f.kind]}, ${f.lines} lines`].filter(Boolean);
+  return [f.name, f.description, `${KIND_LABEL[f.kind]}, ${f.lines} lines`, source].filter(Boolean);
 }
 
 type SceneInput = Omit<Props, 'select' | 'toggle'>;
@@ -68,15 +70,15 @@ function buildScene(p: SceneInput, wheel: Wheel): RadialScene {
     colors,
     selected: p.selected,
     calls,
-    tip: node => tipLines(p.home, p.skillByPath, node),
+    tip: node => tipLines(p, node),
   };
 }
 
 export function RadialMap(props: Props) {
-  const { home, files, skills, skillByPath, open, visible, selected, select, toggle } = props;
+  const { home, files, skills, skillByPath, sourceByPath, open, visible, selected, select, toggle } = props;
   const [wheel, setWheel] = useState<Wheel>(() => wheelFor(selected) ?? 'files');
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const scene = useMemo(() => buildScene({ home, files, skills, skillByPath, open, visible, selected }, wheel), [home, files, skills, skillByPath, open, visible, selected, wheel]);
+  const scene = useMemo(() => buildScene({ home, files, skills, skillByPath, sourceByPath, open, visible, selected }, wheel), [home, files, skills, skillByPath, sourceByPath, open, visible, selected, wheel]);
 
   useEffect(() => followSelection(selected, setWheel), [selected]);
   useEffect(() => renderRadial(host, scene, { select, toggle }), [host, scene, select, toggle]);

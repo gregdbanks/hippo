@@ -110,6 +110,8 @@ pub fn run() {
             commands::overrides::get_map_overrides,
             commands::overrides::set_folder_override,
             commands::overrides::set_skill_category,
+            commands::overrides::set_source_label,
+            commands::overrides::set_skill_source_label,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

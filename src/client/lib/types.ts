@@ -39,6 +39,12 @@ export interface ConfigFile {
   linkTarget: string | null;
   mirroredFrom: string | null;
   references: Reference[];
+  addedBy: AddedBy | null;
+}
+
+export interface AddedBy {
+  author: string;
+  repo: string;
 }
 
 export type RefKind = 'file' | 'skill';
@@ -128,6 +134,8 @@ export interface MapOverrides {
   folders: Record<string, FolderOverride>;
   skills: Record<string, string>;
   categories: CustomCategory[];
+  sources: Record<string, string>;
+  skillSources: Record<string, string>;
 }
 
 export type NewFileKind = 'claudeRule' | 'cursorRule' | 'claudeSkill' | 'cursorSkill';

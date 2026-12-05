@@ -1,4 +1,4 @@
-use crate::util::overrides::{read, set_folder, set_skill, MapOverrides};
+use crate::util::overrides::{read, set_folder, set_skill, set_skill_source, set_source, MapOverrides};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
@@ -19,4 +19,14 @@ pub fn set_folder_override(app: AppHandle, path: String, icon: Option<String>, l
 #[tauri::command(async)]
 pub fn set_skill_category(app: AppHandle, name: String, category: Option<String>) -> Result<MapOverrides, String> {
     set_skill(&data_dir(&app)?, &name, category)
+}
+
+#[tauri::command(async)]
+pub fn set_source_label(app: AppHandle, prefix: String, label: Option<String>) -> Result<MapOverrides, String> {
+    set_source(&data_dir(&app)?, &prefix, label)
+}
+
+#[tauri::command(async)]
+pub fn set_skill_source_label(app: AppHandle, name: String, label: Option<String>) -> Result<MapOverrides, String> {
+    set_skill_source(&data_dir(&app)?, &name, label)
 }

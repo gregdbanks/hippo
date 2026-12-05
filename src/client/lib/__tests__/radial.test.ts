@@ -36,6 +36,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     issues: [],
     linkTarget: null,
     mirroredFrom: null,
+    addedBy: null,
     references: [],
     ...over,
   };

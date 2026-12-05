@@ -8,10 +8,12 @@ interface Snapshot {
 
 const snapshot: Snapshot = await (await fetch('./snapshot.json')).json();
 const contents = { ...snapshot.contents };
-const overrides: { folders: Record<string, { icon: string | null; label: string | null }>; skills: Record<string, string>; categories: { id: string; label: string; icon: string }[] } = {
+const overrides: { folders: Record<string, { icon: string | null; label: string | null }>; skills: Record<string, string>; categories: { id: string; label: string; icon: string }[]; sources: Record<string, string>; skillSources: Record<string, string> } = {
   folders: { [`${snapshot.inventory.home}/code`]: { icon: 'briefcase', label: null } },
   skills: {},
   categories: [{ id: 'northwind', label: 'Northwind only', icon: 'box' }],
+  sources: { [`${snapshot.inventory.home}/.claude/plugins/cache/northwind-tools`]: 'Platform team' },
+  skillSources: { 'writing-prs': 'Sam Ortega (storefront #88)' },
 };
 
 function templateFor(kind: string, name: string): string {
@@ -89,6 +91,18 @@ mockIPC((cmd, args) => {
       const { name, category } = a as { name: string; category: string | null };
       if (category) overrides.skills[name] = category;
       else delete overrides.skills[name];
+      return structuredClone(overrides);
+    }
+    case 'set_source_label': {
+      const { prefix, label } = a as { prefix: string; label: string | null };
+      if (label) overrides.sources[prefix] = label;
+      else delete overrides.sources[prefix];
+      return structuredClone(overrides);
+    }
+    case 'set_skill_source_label': {
+      const { name, label } = a as { name: string; label: string | null };
+      if (label) overrides.skillSources[name] = label;
+      else delete overrides.skillSources[name];
       return structuredClone(overrides);
     }
     default:

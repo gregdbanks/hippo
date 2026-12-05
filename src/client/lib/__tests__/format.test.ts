@@ -8,7 +8,7 @@ const budget = (over: Partial<Budget> = {}): Budget => ({
 
 const file = (over: Partial<ConfigFile> = {}): ConfigFile => ({
   path: '/h/a', name: 'a', tool: 'claude', kind: 'rule', loading: 'always', loadingNote: '', description: '',
-  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, mirroredFrom: null, references: [], ...over,
+  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, mirroredFrom: null, references: [], addedBy: null, ...over,
 });
 
 describe('countLines matches how the Rust side counts', () => {

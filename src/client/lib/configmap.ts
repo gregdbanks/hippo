@@ -15,7 +15,7 @@ export interface Category {
   words: string[];
 }
 
-export const NO_OVERRIDES: MapOverrides = { folders: {}, skills: {}, categories: [] };
+export const NO_OVERRIDES: MapOverrides = { folders: {}, skills: {}, categories: [], sources: {}, skillSources: {} };
 
 export const CATEGORIES: Category[] = [
   { id: 'ship', name: 'Ship work', icon: 'rocket', blurb: 'Taking a change from branch to merged PR: commits, reviews, tickets, releases.',
@@ -61,6 +61,45 @@ export function skillOrigin(home: string, path: string): { origin: SkillOrigin; 
   if (rel[0] === '.claude' && rel[1] === 'skills') return { origin: 'personal', plugin: null };
   if (rel[0] === '.cursor' && rel[1] === 'skills') return { origin: 'cursor', plugin: null };
   return { origin: 'project', plugin: null };
+}
+
+export interface FileSource {
+  label: string;
+  note: string;
+}
+
+const underPrefix = (path: string, prefix: string) => path === prefix || path.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`);
+
+export function fileSource(f: ConfigFile, overrides: MapOverrides): FileSource | null {
+  if (f.kind !== 'skill' && f.kind !== 'rule') return null;
+  const own = f.kind === 'skill' ? overrides.skillSources[f.name] : undefined;
+  if (own) return { label: own, note: own };
+  const prefix = Object.keys(overrides.sources).filter(p => underPrefix(f.path, p)).sort((a, b) => b.length - a.length)[0];
+  if (prefix) return { label: overrides.sources[prefix], note: overrides.sources[prefix] };
+  return f.addedBy ? { label: f.addedBy.author, note: `added by ${f.addedBy.author} in ${f.addedBy.repo}` } : null;
+}
+
+export function sourcesByPath(inv: Inventory, overrides: MapOverrides): Map<string, FileSource> {
+  const out = new Map<string, FileSource>();
+  for (const f of everyFile(inv)) {
+    const source = fileSource(f, overrides);
+    if (source) out.set(f.path, source);
+  }
+  return out;
+}
+
+const distinct = (labels: string[]) => [...new Set(labels)].sort((a, b) => a.localeCompare(b));
+
+export const sourceLabels = (sources: Map<string, FileSource>): string[] => distinct([...sources.values()].map(s => s.label));
+
+export const customLabels = (overrides: MapOverrides): string[] => distinct([...Object.values(overrides.sources), ...Object.values(overrides.skillSources)]);
+
+export type SourceFilter = { kind: 'all' } | { kind: 'mine' } | { kind: 'label'; label: string };
+
+export function matchesSource(filter: SourceFilter, info: SkillInfo | undefined, source: FileSource | null): boolean {
+  if (filter.kind === 'all') return true;
+  if (filter.kind === 'mine') return info?.origin === 'personal' && source === null;
+  return source?.label === filter.label;
 }
 
 export interface SkillInfo {
@@ -321,12 +360,12 @@ export function folderIds(node: TreeFolder): string[] {
   return [node.id, ...node.children.flatMap(c => (c.type === 'folder' ? folderIds(c) : []))];
 }
 
-export function visibleIds(root: TreeFolder, query: string): Set<string> | null {
+export function visibleIds(root: TreeFolder, query: string, keep: ((node: TreeFile) => boolean) | null = null): Set<string> | null {
   const q = query.trim().toLowerCase();
-  if (!q) return null;
+  if (!q && !keep) return null;
   const ids = new Set<string>();
   const walk = (node: TreeNode): boolean => {
-    const own = node.name.toLowerCase().includes(q);
+    const own = node.name.toLowerCase().includes(q) && (keep === null || (node.type === 'file' && keep(node)));
     const kids = node.type === 'folder' ? node.children.map(walk).some(Boolean) : false;
     if (own || kids) ids.add(node.id);
     return own || kids;

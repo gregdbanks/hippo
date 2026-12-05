@@ -22,13 +22,14 @@ src-tauri/src/
   util/safe_write.rs     Atomic save that keeps permissions and follows symlinks to their target
   util/history.rs        Last 20 versions of each file, saved before every save or delete
   util/guides.rs         Private guides from the app data folder, images inlined
-  util/overrides.rs      Local map overrides (folder icons, skill categories) in the app data folder, never in the repo
+  util/overrides.rs      Local map overrides (folder icons, skill categories, source labels) in the app data folder, never in the repo
+  util/sources.rs        Who first added a skill or rule file, from git log, cached per scan
   commands/inventory.rs  inventory
   commands/files.rs      read_file, write_file (mtime conflict check, JSON validation, symlink-safe atomic save), create_config_file, delete_file
   commands/memories.rs   get_memories, create_memory, sync_memory_index (append-only)
   commands/unity.rs      share_with_cursor, mirror_rules_to_cursor
   commands/alerts.rs     background check every 5 minutes, tray count, get_alerts, set_alerts_enabled
-  commands/overrides.rs  get_map_overrides, set_folder_override, set_skill_category
+  commands/overrides.rs  get_map_overrides, set_folder_override, set_skill_category, set_source_label, set_skill_source_label
 src/client/
   hooks/useInventory.tsx shared inventory state + refresh
   pages/                 Overview, ToolView (Claude / Cursor tabs), MapPage (tree of every config file + skills by category, detail panel), SearchPage, GuidesPage, Editor, MemoryBrowser, HelpPage

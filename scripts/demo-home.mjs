@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -122,6 +123,11 @@ write(`.claude/projects/${slug('code/storefront-pr12')}/memory/project_pr12_scop
 
 write('code/api-gateway/CLAUDE.md', `# API gateway\n\nThe public Northwind API. Node 20, Express.\n\n## Commands\n\n\`\`\`bash\nnpm run dev   # http://localhost:7100\nnpm test\n\`\`\`\n\n## Rules\n\n- Every route needs an integration test.\n- Never log request bodies; they can contain card data.\n`);
 fs.mkdirSync(path.join(root, 'code/api-gateway/.cursor'), { recursive: true });
+write('code/api-gateway/.claude/skills/route-tests/SKILL.md', '---\nname: route-tests\ndescription: Use when adding or changing an API route. Covers the integration test every route needs and the fixtures to reuse.\n---\n\n# Route tests\n\n- One integration test per route, happy path and one failure.\n- Reuse the fixtures in test/fixtures.\n');
+const git = (args) => execFileSync('git', ['-c', 'user.name=Priya Natarajan', '-c', 'user.email=priya@northwind.example', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: path.join(root, 'code/api-gateway'), stdio: 'ignore' });
+git(['init', '-q']);
+git(['add', '.']);
+git(['commit', '-q', '-m', 'Add route-tests skill']);
 
 write('code/mobile-app/AGENTS.md', '# Mobile app\n\nThe delivery driver app. React Native.\n\n- Test on a 390px wide screen.\n- Offline first: every write goes through the sync queue.\n');
 write('code/mobile-app/.cursor/rules/offline.mdc', '---\ndescription: Offline sync rules\nglobs: src/sync/**/*.ts\nalwaysApply: false\n---\n\n- Writes go through the sync queue, never straight to the API.\n');
