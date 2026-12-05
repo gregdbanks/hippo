@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Json, JsonObject, RuleList } from '../lib/settings';
-import { RULE_LISTS, addRule, groupRules, humanizeKey, removeRule, sectionsOf, updateSettings } from '../lib/settings';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { MORE_HOOKS_URL, MORE_PLUGINS_URL, RULE_LISTS, addHook, addRule, groupRules, humanizeKey, removeRule, sectionsOf, suggestedHooks, suggestedPlugins, updateSettings } from '../lib/settings';
 
 const LIST_INFO: Record<RuleList, { title: string; hint: string }> = {
   allow: { title: 'Allow', hint: 'Runs without asking' },
@@ -101,6 +102,26 @@ function KeyValueRows({ rows, path, text, onChange }: { rows: [string, Json][]; 
   );
 }
 
+function Suggestions({ title, items, moreLabel, moreUrl }: { title: string; items: { key: string; name: string; description: string; onAdd: () => void }[]; moreLabel: string; moreUrl: string }) {
+  return (
+    <div className="settings-suggest">
+      <div className="rule-group-label">{title}</div>
+      {items.map(item => (
+        <div key={item.key} className="settings-row">
+          <div>
+            <div>{item.name}</div>
+            <div className="muted small">{item.description}</div>
+          </div>
+          <button type="button" className="btn btn-ghost btn-small" onClick={item.onAdd}>Add</button>
+        </div>
+      ))}
+      <div className="settings-row">
+        <button type="button" className="settings-more" onClick={() => { openUrl(moreUrl).catch(() => undefined); }}>{moreLabel}</button>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsView({ settings, text, onChange }: Props) {
   const s = sectionsOf(settings);
   const extras = s.permissions ? Object.entries(s.permissions.extras) : [];
@@ -121,43 +142,51 @@ export function SettingsView({ settings, text, onChange }: Props) {
         </Section>
       )}
 
-      {(s.plugins.length > 0 || s.marketplaces.length > 0) && (
-        <Section title="Plugins" count={s.plugins.length}>
-          <div className="settings-rows">
-            {s.plugins.map(([name, on]) => {
-              const [plugin, market] = name.split('@');
-              return (
-                <div key={name} className="settings-row">
-                  <div>
-                    <div>{plugin}</div>
-                    {market && <div className="muted small mono">from {market}</div>}
-                  </div>
-                  <Toggle on={on} label={name} onChange={v => onChange(updateSettings(text, ['enabledPlugins', name], v))} />
-                </div>
-              );
-            })}
-          </div>
-          {s.marketplaces.length > 0 && (
-            <p className="muted small">Extra marketplaces: {s.marketplaces.map(m => <span key={m} className="badge badge-type settings-tag">{m}</span>)}</p>
-          )}
-        </Section>
-      )}
-
-      {s.hooks.length > 0 && (
-        <Section title="Hooks" count={s.hooks.length} hint="Commands that run on Claude Code events">
-          <div className="settings-rows">
-            {s.hooks.map((h, i) => (
-              <div key={`${h.event}:${i}`} className="settings-row settings-row-top">
+      <Section title="Plugins" count={s.plugins.length}>
+        <div className="settings-rows">
+          {s.plugins.map(([name, on]) => {
+            const [plugin, market] = name.split('@');
+            return (
+              <div key={name} className="settings-row">
                 <div>
-                  <div>{h.event}</div>
-                  {h.matcher && <div className="muted small mono">matches {h.matcher}</div>}
+                  <div>{plugin}</div>
+                  {market && <div className="muted small mono">from {market}</div>}
                 </div>
-                <div className="settings-code">{h.commands.map((c, j) => <code key={j}>{c}</code>)}</div>
+                <Toggle on={on} label={name} onChange={v => onChange(updateSettings(text, ['enabledPlugins', name], v))} />
               </div>
-            ))}
-          </div>
-        </Section>
-      )}
+            );
+          })}
+        </div>
+        {s.marketplaces.length > 0 && (
+          <p className="muted small">Extra marketplaces: {s.marketplaces.map(m => <span key={m} className="badge badge-type settings-tag">{m}</span>)}</p>
+        )}
+        <Suggestions
+          title="Common plugins"
+          items={suggestedPlugins(s).map(p => ({ key: p.id, name: p.name, description: p.description, onAdd: () => onChange(updateSettings(text, ['enabledPlugins', p.id], true)) }))}
+          moreLabel="More plugins on claude.com"
+          moreUrl={MORE_PLUGINS_URL}
+        />
+      </Section>
+
+      <Section title="Hooks" count={s.hooks.length} hint="Commands that run on Claude Code events">
+        <div className="settings-rows">
+          {s.hooks.map((h, i) => (
+            <div key={`${h.event}:${i}`} className="settings-row settings-row-top">
+              <div>
+                <div>{h.event}</div>
+                {h.matcher && <div className="muted small mono">matches {h.matcher}</div>}
+              </div>
+              <div className="settings-code">{h.commands.map((c, j) => <code key={j}>{c}</code>)}</div>
+            </div>
+          ))}
+        </div>
+        <Suggestions
+          title="Common hooks"
+          items={suggestedHooks(s).map(h => ({ key: h.label, name: h.label, description: h.description, onAdd: () => onChange(addHook(text, h)) }))}
+          moreLabel="More hook examples in the Claude Code docs"
+          moreUrl={MORE_HOOKS_URL}
+        />
+      </Section>
 
       {s.env.length > 0 && (
         <Section title="Environment" count={s.env.length} hint="Variables set for every session">

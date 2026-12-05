@@ -645,3 +645,7 @@ body {
 @media (max-width: 900px) { .rule-columns { grid-template-columns: 1fr; } }
 .settings-input { line-height: 1.4 !important; min-height: 0 !important; }
 .rule-column-head .muted { flex-basis: 100%; }
+.settings-suggest { margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px dashed #2a2f3e; }
+.settings-suggest .settings-row { padding: 0.4rem 0; }
+.settings-more { all: unset; cursor: pointer; color: #6ea8fe; font-size: 0.82rem; }
+.settings-more:hover { text-decoration: underline; }

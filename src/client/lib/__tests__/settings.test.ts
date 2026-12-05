@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRule, groupRules, humanizeKey, parseSettings, removeRule, ruleGroupLabel, sectionsOf, updateSettings } from '../settings';
+import { HOOK_PRESETS, addHook, addRule, groupRules, humanizeKey, parseSettings, removeRule, ruleGroupLabel, sectionsOf, suggestedHooks, suggestedPlugins, updateSettings } from '../settings';
 
 const text = JSON.stringify({
   $schema: 'https://json.schemastore.org/claude-code-settings.json',
@@ -99,5 +99,34 @@ describe('humanizeKey', () => {
     ['tui', 'Tui'],
   ])('%s -> %s', (key, label) => {
     expect(humanizeKey(key)).toBe(label);
+  });
+});
+
+describe('presets', () => {
+  it('suggests common plugins that are not already listed', () => {
+    const names = suggestedPlugins(sectionsOf(parseSettings(text)!)).map(p => p.id);
+    expect(names).toContain('code-review@claude-plugins-official');
+    expect(suggestedPlugins(sectionsOf({ enabledPlugins: { 'code-review@claude-plugins-official': false } })).map(p => p.id))
+      .not.toContain('code-review@claude-plugins-official');
+  });
+
+  it('adds a hook preset under its event and keeps existing hooks', () => {
+    const next = parseSettings(addHook(text, { event: 'PostToolUse', matcher: 'Bash', command: 'echo hi' }))!;
+    expect(sectionsOf(next).hooks).toEqual([
+      { event: 'PostToolUse', matcher: 'Edit|Write', commands: ['npm run lint'] },
+      { event: 'PostToolUse', matcher: 'Bash', commands: ['echo hi'] },
+    ]);
+  });
+
+  it('adds a hook without a matcher and to a file with no hooks', () => {
+    expect(parseSettings(addHook('{}', { event: 'Stop', matcher: '', command: 'say done' }))).toEqual({
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }] },
+    });
+  });
+
+  it('only offers hook presets that are not already added', () => {
+    const preset = HOOK_PRESETS[0];
+    const withPreset = parseSettings(addHook('{}', preset))!;
+    expect(suggestedHooks(sectionsOf(withPreset)).map(h => h.label)).not.toContain(preset.label);
   });
 });

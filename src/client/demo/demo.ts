@@ -65,6 +65,9 @@ mockIPC((cmd, args) => {
     }
     case 'get_alerts':
       return { enabled: true, items: snapshot.alerts };
+    case 'plugin:opener|open_url':
+      window.open(String(a.url), '_blank');
+      return null;
     case 'plugin:autostart|is_enabled':
       return false;
     case 'list_guides':
