@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { allFiles, useInventory } from './hooks/useInventory';
 import { needsAttention } from './lib/format';
 import Overview from './pages/Overview';
@@ -7,7 +7,6 @@ import ToolView from './pages/ToolView';
 import Editor from './pages/Editor';
 import MemoryBrowser from './pages/MemoryBrowser';
 import HelpPage from './pages/HelpPage';
-import SkillsPage from './pages/SkillsPage';
 import SearchPage from './pages/SearchPage';
 import GuidesPage from './pages/GuidesPage';
 import hippoLogo from './hippo-logo.svg';
@@ -40,8 +39,7 @@ export default function App() {
           </NavLink>
           <NavLink to="/claude" className={navClass}>Claude</NavLink>
           <NavLink to="/cursor" className={navClass}>Cursor</NavLink>
-          <NavLink to="/skills" className={navClass}>Skills</NavLink>
-          <NavLink to="/map" className={navClass}>Where things live</NavLink>
+          <NavLink to="/map" className={navClass}>Map</NavLink>
           <NavLink to="/search" className={navClass}>Search</NavLink>
           <div className="section-label">Help</div>
           <NavLink to="/guides" className={navClass}>Guides</NavLink>
@@ -55,7 +53,7 @@ export default function App() {
           <Route path="/" element={<Overview />} />
           <Route path="/claude" element={<ToolView key="claude" tool="claude" />} />
           <Route path="/cursor" element={<ToolView key="cursor" tool="cursor" />} />
-          <Route path="/skills" element={<SkillsPage />} />
+          <Route path="/skills" element={<Navigate to="/map?select=skills" replace />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/map" element={<MapPage />} />
           <Route path="/edit" element={<Editor />} />

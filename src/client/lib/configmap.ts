@@ -1,0 +1,430 @@
+import type { ConfigFile, Inventory, Kind, MapOverrides, Project } from './types';
+import { displayPath } from './format';
+
+export type IconName =
+  | 'home' | 'gear' | 'cursor' | 'briefcase' | 'code' | 'branch' | 'brain' | 'archive' | 'zap' | 'cloud' | 'puzzle'
+  | 'list' | 'book' | 'folder' | 'file' | 'scroll' | 'bookmark' | 'sliders' | 'chevron' | 'link'
+  | 'rocket' | 'flask' | 'palette' | 'blocks' | 'message' | 'cog' | 'box'
+  | 'tree' | 'radial' | 'layers' | 'constellation';
+
+export interface Category {
+  id: string;
+  name: string;
+  blurb: string;
+  icon: string;
+  words: string[];
+}
+
+export const NO_OVERRIDES: MapOverrides = { folders: {}, skills: {}, categories: [] };
+
+export const CATEGORIES: Category[] = [
+  { id: 'ship', name: 'Ship work', icon: 'rocket', blurb: 'Taking a change from branch to merged PR: commits, reviews, tickets, releases.',
+    words: ['ship', 'shipping', 'commit', 'commits', 'committing', 'pr', 'prs', 'pull', 'branch', 'merge', 'release', 'deploy', 'ticket', 'tickets', 'jira', 'review', 'reviews', 'reviewing', 'reviewer', 'git', 'github', 'repo', 'repos', 'changelog'] },
+  { id: 'verify', name: 'Test and verify', icon: 'flask', blurb: 'Proving something works: tests, QA, bug hunts, validation.',
+    words: ['test', 'tests', 'testing', 'tested', 'verify', 'verifying', 'validate', 'validating', 'validation', 'qa', 'bug', 'bugs', 'debug', 'debugging', 'repro', 'reproduce', 'e2e', 'playwright', 'smoke', 'regression', 'investigate', 'investigating'] },
+  { id: 'design', name: 'Design and UI', icon: 'palette', blurb: 'Matching designs, styling, themes and design systems.',
+    words: ['design', 'designs', 'figma', 'ui', 'css', 'scss', 'style', 'styles', 'styling', 'theme', 'themes', 'token', 'tokens', 'layout', 'icon', 'icons', 'mockup', 'mockups', 'motion', 'animation', 'shader', 'shaders'] },
+  { id: 'build', name: 'Build code', icon: 'blocks', blurb: 'Scaffolding and writing application code: APIs, services, components, pages.',
+    words: ['build', 'building', 'scaffold', 'scaffolding', 'api', 'apis', 'component', 'components', 'service', 'services', 'endpoint', 'endpoints', 'router', 'schema', 'database', 'migration', 'worker', 'react', 'typescript', 'backend', 'frontend', 'page', 'pages', 'app', 'software', 'code', 'developer'] },
+  { id: 'write', name: 'Write and research', icon: 'message', blurb: 'Messages, documents, decks, sheets and research.',
+    words: ['draft', 'drafting', 'message', 'messages', 'slack', 'email', 'doc', 'docs', 'document', 'documents', 'docx', 'pdf', 'pptx', 'xlsx', 'spreadsheet', 'deck', 'slides', 'research', 'report', 'write', 'writing', 'writer', 'memo', 'notes', 'letter', 'brief'] },
+  { id: 'tools', name: "Claude's toolbox", icon: 'cog', blurb: 'How Claude drives browsers, the desktop, memory and its own skills.',
+    words: ['browser', 'chrome', 'computer', 'desktop', 'screen', 'mcp', 'skill', 'skills', 'memory', 'memories', 'tool', 'tools', 'plugin', 'plugins', 'agent', 'agents', 'automation', 'automate', 'pilot'] },
+  { id: 'other', name: 'Other', icon: 'box', blurb: 'Skills that did not match any category.', words: [] },
+];
+
+export function categoriesWith(overrides: MapOverrides): Category[] {
+  const custom = overrides.categories.map(c => ({ id: c.id, name: c.label, icon: c.icon, blurb: 'A category from your local map-overrides.json.', words: [] }));
+  return [...CATEGORIES.slice(0, -1), ...custom, CATEGORIES[CATEGORIES.length - 1]];
+}
+
+const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+export function categorize(name: string, description: string, overrides: MapOverrides = NO_OVERRIDES): string {
+  const forced = overrides.skills[name];
+  if (forced && categoriesWith(overrides).some(c => c.id === forced)) return forced;
+  const nameWords = new Set(words(name));
+  const byName = CATEGORIES.find(c => c.words.some(w => nameWords.has(w)));
+  if (byName) return byName.id;
+  const descWords = words(description);
+  const scored = CATEGORIES.map(c => ({ id: c.id, hits: descWords.filter(w => c.words.includes(w)).length }));
+  const best = scored.reduce((top, c) => (c.hits > top.hits ? c : top), scored[0]);
+  return best.hits > 0 ? best.id : 'other';
+}
+
+export type SkillOrigin = 'personal' | 'synced' | 'plugin' | 'project' | 'cursor';
+
+export function skillOrigin(home: string, path: string): { origin: SkillOrigin; plugin: string | null } {
+  const rel = path.startsWith(`${home}/`) ? path.slice(home.length + 1).split('/') : [];
+  if (rel[0] === '.claude' && rel[1] === 'plugins' && rel[2] === 'cache') return { origin: 'plugin', plugin: rel[4] ?? null };
+  if (rel[0] === '.claude' && rel[1] === 'skills' && rel[2] === 'synced') return { origin: 'synced', plugin: null };
+  if (rel[0] === '.claude' && rel[1] === 'skills') return { origin: 'personal', plugin: null };
+  if (rel[0] === '.cursor' && rel[1] === 'skills') return { origin: 'cursor', plugin: null };
+  return { origin: 'project', plugin: null };
+}
+
+export interface SkillInfo {
+  file: ConfigFile;
+  name: string;
+  category: string;
+  origin: SkillOrigin;
+  plugin: string | null;
+  calls: ConfigFile[];
+  calledBy: ConfigFile[];
+  triggers: ConfigFile[];
+  copyOf: string | null;
+}
+
+const everyFile = (inv: Inventory): ConfigFile[] => [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files), ...inv.profiles.flatMap(p => p.files)];
+
+function copyTargets(inv: Inventory): Map<string, string> {
+  const copies = new Map<string, string>();
+  for (const p of inv.projects) {
+    const main = p.worktreeOf ? inv.projects.find(m => m.root === p.worktreeOf) : undefined;
+    if (!main) continue;
+    for (const f of p.files) {
+      const twin = `${main.root}${f.path.slice(p.root.length)}`;
+      if (main.files.some(m => m.path === twin)) copies.set(f.path, twin);
+    }
+  }
+  return copies;
+}
+
+export function skillInfos(inv: Inventory, overrides: MapOverrides = NO_OVERRIDES): SkillInfo[] {
+  const all = everyFile(inv);
+  const byPath = new Map(all.map(f => [f.path, f]));
+  const copies = copyTargets(inv);
+  const refersTo = (f: ConfigFile, path: string) => f.references.some(r => r.path === path);
+  return all.filter(f => f.kind === 'skill').map(f => {
+    const users = all.filter(u => u.path !== f.path && refersTo(u, f.path));
+    return {
+      file: f,
+      name: f.name,
+      category: categorize(f.name, f.description, overrides),
+      ...skillOrigin(inv.home, f.path),
+      calls: f.references.filter(r => r.kind === 'skill').map(r => byPath.get(r.path)).filter((x): x is ConfigFile => x !== undefined),
+      calledBy: users.filter(u => u.kind === 'skill'),
+      triggers: users.filter(u => u.kind !== 'skill'),
+      copyOf: copies.get(f.path) ?? null,
+    };
+  });
+}
+
+export interface SkillGroup {
+  category: Category;
+  skills: SkillInfo[];
+  count: number;
+}
+
+export function skillsByCategory(infos: SkillInfo[], overrides: MapOverrides = NO_OVERRIDES): SkillGroup[] {
+  return categoriesWith(overrides).map(category => {
+    const skills = infos.filter(s => s.category === category.id).sort((a, b) => a.name.localeCompare(b.name));
+    return { category, skills, count: skills.filter(s => !s.copyOf).length };
+  }).filter(g => g.skills.length > 0);
+}
+
+export interface TreeFile {
+  type: 'file';
+  id: string;
+  name: string;
+  file: ConfigFile;
+  copyOf: string | null;
+}
+
+export interface TreeLink {
+  type: 'link';
+  id: string;
+  name: string;
+  path: string;
+  target: string;
+  targetId: string;
+}
+
+export interface TreeFolder {
+  type: 'folder';
+  id: string;
+  name: string;
+  path: string | null;
+  icon: string;
+  blurb: string;
+  project: Project | null;
+  children: TreeNode[];
+  counts: Partial<Record<Kind, number>>;
+  alwaysLoaded: number;
+  fileCount: number;
+}
+
+export type TreeNode = TreeFolder | TreeFile | TreeLink;
+
+interface FolderSpec {
+  name: string;
+  path: string | null;
+}
+
+function splitPath(home: string, path: string): { inHome: boolean; segs: string[] } {
+  const inHome = path.startsWith(`${home}/`);
+  return { inHome, segs: inHome ? path.slice(home.length + 1).split('/') : path.split('/').filter(Boolean) };
+}
+
+function realFolders(home: string, path: string, upto: number): FolderSpec[] {
+  const { inHome, segs } = splitPath(home, path);
+  return segs.slice(0, upto).map((name, i) => ({ name, path: `${inHome ? home : ''}/${segs.slice(0, i + 1).join('/')}` }));
+}
+
+function placement(inv: Inventory, f: ConfigFile): { folders: FolderSpec[]; leaf: string } {
+  const { inHome, segs } = splitPath(inv.home, f.path);
+  const real = (upto: number) => realFolders(inv.home, f.path, upto);
+  if (inHome && segs[0] === '.claude' && segs[1] === 'projects' && segs[3] === 'memory' && segs.length === 5) {
+    const owner = inv.projects.find(p => p.memorySlug === segs[2]);
+    const label = owner ? (owner.exists ? displayPath(inv.home, owner.root) : owner.name) : segs[2];
+    return { folders: [...real(2), { name: `memory for ${label}`, path: `${inv.home}/${segs.slice(0, 4).join('/')}` }], leaf: segs[4] };
+  }
+  if (inHome && segs[0] === '.claude' && segs[1] === 'plugins' && segs[2] === 'cache' && f.kind === 'skill') {
+    return { folders: [...real(2), { name: segs[4], path: `${inv.home}/${segs.slice(0, 5).join('/')}` }], leaf: f.name };
+  }
+  if (inHome && segs[0] === '.claude' && segs[1] === 'skills' && segs[2] === 'synced' && f.kind === 'skill') {
+    return { folders: real(3), leaf: f.name };
+  }
+  if (f.kind === 'skill') return { folders: real(segs.length - 2), leaf: f.name };
+  return { folders: real(segs.length - 1), leaf: segs[segs.length - 1] };
+}
+
+const FOLDER_BLURB: Record<string, string> = {
+  home: 'Your home folder. Everything Claude and Cursor read lives below it.',
+  gear: 'Claude Code config: instructions, settings, rules and skills. The one in your home folder applies everywhere.',
+  cursor: 'Cursor config: rules and skills.',
+  brain: 'Saved memories. The index loads every session, the rest on demand.',
+  archive: 'Per-project session data and memory, one folder per project path.',
+  zap: 'Skills: one folder per skill, each with a SKILL.md.',
+  cloud: 'Skills synced from claude.ai.',
+  puzzle: 'Installed plugins. Their skills behave like your own.',
+  list: 'Rules: focused instruction files.',
+  book: 'Reference docs that config files point to.',
+  briefcase: 'A folder holding several projects.',
+  code: 'A project. Its config loads when you start a session inside it.',
+  branch: 'A git worktree. Its config files are copies of the main repo.',
+  folder: 'A folder on the path to a project.',
+  profile: 'A second Claude Code profile, used when CLAUDE_CONFIG_DIR points here. Links share files with the main profile.',
+};
+
+interface IconContext {
+  name: string;
+  depth: number;
+  parent: string;
+  path: string | null;
+  project: Project | null;
+  repoCount: number;
+}
+
+function folderIcon(ctx: IconContext): IconName {
+  if (ctx.depth === 0) return 'home';
+  if (ctx.name.startsWith('memory for ')) return 'brain';
+  if (ctx.name === '.claude' || ctx.name.startsWith('.claude-')) return 'gear';
+  if (ctx.name === '.cursor') return 'cursor';
+  if (ctx.parent === '.claude' && ctx.name === 'projects') return 'archive';
+  if (ctx.name === 'skills') return 'zap';
+  if (ctx.name === 'synced') return 'cloud';
+  if (ctx.name === 'plugins' || ctx.parent === 'plugins') return 'puzzle';
+  if (ctx.name === 'rules') return 'list';
+  if (ctx.name === 'docs' || ctx.parent === 'docs' || ctx.name === 'hooks') return 'book';
+  if (ctx.name === 'memory') return 'brain';
+  if (ctx.project?.worktreeOf) return 'branch';
+  if (ctx.project) return 'code';
+  if (ctx.repoCount >= 2) return 'briefcase';
+  return 'folder';
+}
+
+interface Draft {
+  spec: FolderSpec;
+  id: string;
+  folders: Map<string, Draft>;
+  files: (TreeFile | TreeLink)[];
+}
+
+const sortName = (a: string, b: string) => {
+  const dot = Number(b.startsWith('.')) - Number(a.startsWith('.'));
+  return dot !== 0 ? dot : a.localeCompare(b);
+};
+
+function finish(inv: Inventory, overrides: MapOverrides, draft: Draft, depth: number, parent: string): TreeFolder {
+  const folders = [...draft.folders.values()].sort((a, b) => sortName(a.spec.name, b.spec.name)).map(d => finish(inv, overrides, d, depth + 1, draft.spec.name));
+  const files = [...draft.files].sort((a, b) => sortName(a.name, b.name));
+  const counts: Partial<Record<Kind, number>> = {};
+  let alwaysLoaded = 0;
+  let fileCount = 0;
+  for (const f of files) {
+    if (f.type === 'link') continue;
+    fileCount += 1;
+    if (f.copyOf) continue;
+    counts[f.file.kind] = (counts[f.file.kind] ?? 0) + 1;
+    if (f.file.loading === 'always') alwaysLoaded += 1;
+  }
+  for (const child of folders) {
+    for (const [kind, n] of Object.entries(child.counts) as [Kind, number][]) counts[kind] = (counts[kind] ?? 0) + n;
+    alwaysLoaded += child.alwaysLoaded;
+    fileCount += child.fileCount;
+  }
+  const project = draft.spec.path ? inv.projects.find(p => p.root === draft.spec.path && p.exists) ?? null : null;
+  const repoCount = folders.reduce((n, c) => n + (c.project ? 1 : 0) + c.children.filter((x): x is TreeFolder => x.type === 'folder').reduce((m, x) => m + (x.project ? 1 : 0), 0), 0);
+  const generic = folderIcon({ name: draft.spec.name, depth, parent, path: draft.spec.path, project, repoCount });
+  const isProfile = depth === 1 && draft.spec.name.startsWith('.claude-');
+  const override = draft.spec.path ? overrides.folders[draft.spec.path] : undefined;
+  const icon = override?.icon || generic;
+  const blurb = generic === 'branch' && project?.worktreeOf
+    ? `A git worktree of ${displayPath(inv.home, project.worktreeOf)}. Its config files are copies.`
+    : FOLDER_BLURB[isProfile ? 'profile' : generic];
+  return { type: 'folder', id: draft.id, name: override?.label || draft.spec.name, path: draft.spec.path, icon, blurb, project, children: [...folders, ...files], counts, alwaysLoaded, fileCount };
+}
+
+function folderIdFor(home: string, path: string): string {
+  return path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+export function buildTree(inv: Inventory, overrides: MapOverrides = NO_OVERRIDES): TreeFolder {
+  const copies = copyTargets(inv);
+  const root: Draft = { spec: { name: '~', path: inv.home }, id: '~', folders: new Map(), files: [] };
+  const folderIdByPath = new Map<string, string>([[inv.home, root.id]]);
+  const into = (folders: FolderSpec[]): Draft => {
+    let node = root;
+    for (const spec of folders) {
+      const id = `${node.id}/${spec.name}`;
+      let next = node.folders.get(spec.name);
+      if (!next) {
+        next = { spec, id, folders: new Map(), files: [] };
+        node.folders.set(spec.name, next);
+        if (spec.path) folderIdByPath.set(spec.path, id);
+      }
+      node = next;
+    }
+    return node;
+  };
+  for (const f of everyFile(inv)) {
+    const { folders, leaf } = placement(inv, f);
+    into(folders).files.push({ type: 'file', id: f.path, name: leaf, file: f, copyOf: copies.get(f.path) ?? null });
+  }
+  const filePaths = new Set(everyFile(inv).map(f => f.path));
+  for (const profile of inv.profiles) {
+    for (const link of profile.links) {
+      const segs = splitPath(inv.home, link.path).segs;
+      const memorySlug = /^projects\/([^/]+)\/memory$/.exec(link.name)?.[1];
+      const owner = memorySlug ? inv.projects.find(p => p.memorySlug === memorySlug) : undefined;
+      const parent = realFolders(inv.home, link.path, memorySlug ? 2 : segs.length - 1);
+      const name = memorySlug ? `memory for ${owner ? displayPath(inv.home, owner.root) : memorySlug}` : link.name.split('/').pop() ?? link.name;
+      const targetId = filePaths.has(link.target) ? link.target : folderIdByPath.get(link.target) ?? folderIdFor(inv.home, link.target);
+      into(parent).files.push({ type: 'link', id: link.path, name, path: link.path, target: link.target, targetId });
+    }
+  }
+  return finish(inv, overrides, root, 0, '');
+}
+
+export function folderIds(node: TreeFolder): string[] {
+  return [node.id, ...node.children.flatMap(c => (c.type === 'folder' ? folderIds(c) : []))];
+}
+
+export function visibleIds(root: TreeFolder, query: string): Set<string> | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  const ids = new Set<string>();
+  const walk = (node: TreeNode): boolean => {
+    const own = node.name.toLowerCase().includes(q);
+    const kids = node.type === 'folder' ? node.children.map(walk).some(Boolean) : false;
+    if (own || kids) ids.add(node.id);
+    return own || kids;
+  };
+  walk(root);
+  return ids;
+}
+
+export const KIND_WHAT: Record<Kind, string> = {
+  instructions: 'Standing orders. Rules and context Claude follows in every session started in or below this folder.',
+  rule: 'A focused slice of instructions, often about one area of the code.',
+  skill: 'A how-to Claude follows for one kind of task. Only its description is in context until it is used.',
+  settings: 'Permissions, hooks, plugins and the status line. Read as config, never shown to the model as prose.',
+  memoryIndex: 'Table of contents for saved memories, one line each.',
+  memory: 'One saved lesson, preference or fact from past sessions.',
+  reference: 'Longer notes a config file points to instead of holding them.',
+};
+
+export const KIND_ICON: Record<Kind, IconName> = {
+  instructions: 'scroll',
+  rule: 'list',
+  skill: 'zap',
+  settings: 'sliders',
+  memoryIndex: 'bookmark',
+  memory: 'brain',
+  reference: 'book',
+};
+
+export type MapView = 'tree' | 'radial' | 'layers' | 'constellation';
+
+export const MAP_VIEWS: { id: MapView; label: string; icon: IconName; ready: boolean }[] = [
+  { id: 'tree', label: 'Tree', icon: 'tree', ready: true },
+  { id: 'radial', label: 'Radial', icon: 'radial', ready: false },
+  { id: 'layers', label: 'Layers', icon: 'layers', ready: false },
+  { id: 'constellation', label: 'Constellation', icon: 'constellation', ready: false },
+];
+
+const VIEW_KEY = 'hippo-map-view';
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+const isMapView = (v: string | null): v is MapView => MAP_VIEWS.some(m => m.id === v);
+
+export function readMapView(storage: StorageLike = localStorage): MapView {
+  try {
+    const stored = storage.getItem(VIEW_KEY);
+    return isMapView(stored) ? stored : 'tree';
+  } catch {
+    return 'tree';
+  }
+}
+
+export function writeMapView(storage: StorageLike, view: MapView): void {
+  try {
+    storage.setItem(VIEW_KEY, view);
+  } catch {
+    return;
+  }
+}
+
+export function skillTree(groups: SkillGroup[]): TreeFolder {
+  const categories: TreeFolder[] = groups.map(g => ({
+    type: 'folder',
+    id: `skills/${g.category.id}`,
+    name: g.category.name,
+    path: null,
+    icon: g.category.icon,
+    blurb: g.category.blurb,
+    project: null,
+    children: g.skills.map(s => ({ type: 'file', id: `skills/${g.category.id}/${s.file.path}`, name: s.name, file: s.file, copyOf: s.copyOf })),
+    counts: { skill: g.count },
+    alwaysLoaded: 0,
+    fileCount: g.skills.length,
+  }));
+  const total = categories.reduce((n, c) => n + (c.counts.skill ?? 0), 0);
+  return {
+    type: 'folder',
+    id: 'skills',
+    name: 'Skills by category',
+    path: null,
+    icon: 'zap',
+    blurb: 'Every skill grouped by what it is for. Categories come from each skill\'s name and description.',
+    project: null,
+    children: categories,
+    counts: { skill: total },
+    alwaysLoaded: 0,
+    fileCount: categories.reduce((n, c) => n + c.fileCount, 0),
+  };
+}
+
+export function indexTree(roots: TreeFolder[]): { nodes: Map<string, TreeNode>; ancestors: Map<string, string[]> } {
+  const nodes = new Map<string, TreeNode>();
+  const ancestors = new Map<string, string[]>();
+  const walk = (node: TreeNode, above: string[]) => {
+    nodes.set(node.id, node);
+    ancestors.set(node.id, above);
+    if (node.type === 'folder') node.children.forEach(c => walk(c, [...above, node.id]));
+  };
+  roots.forEach(r => walk(r, []));
+  return { nodes, ancestors };
+}

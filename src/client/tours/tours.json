@@ -59,18 +59,19 @@
       },
       {
         "title": "Skills",
-        "text": "Skills are step by step procedures. Only their short description loads every session; the rest loads when the task fits.",
-        "route": "/skills",
+        "text": "Skills are step by step procedures, grouped by what they are for. Only their short description loads every session; the rest loads when the task fits.",
+        "route": "/map",
         "hotspots": [
           {
-            "selector": ".skill-row >> nth=0",
-            "label": "One skill and its size"
+            "selector": ".tree-row.selected",
+            "label": "One skill and what it calls"
           },
           {
-            "selector": "text=Used by >> nth=0",
-            "label": "Which configs point to it"
+            "selector": ".map-detail .detail-section:has(h3:has-text('Called by'))",
+            "label": "Which skills and configs point to it"
           }
-        ]
+        ],
+        "capture": "/map?select=skills/verify/{home}/.claude/skills/browser-testing/SKILL.md"
       },
       {
         "title": "Search everything",
@@ -99,13 +100,13 @@
         ]
       },
       {
-        "title": "Where things live",
-        "text": "Pick the folder you start a session in to see exactly what loads, from your global folder down to the project.",
+        "title": "Map",
+        "text": "Every config file in one tree. Pick the folder you start a session in to see exactly what loads, from your global folder down to the project.",
         "route": "/map",
-        "capture": "/map?root={home}/code/storefront",
+        "capture": "/map?select=~/code/storefront",
         "hotspots": [
           {
-            "selector": ".map-controls select",
+            "selector": ".tree-row.selected",
             "label": "The folder you start in"
           },
           {
@@ -125,10 +126,10 @@
         "title": "Choose your starting folder",
         "text": "Claude and Cursor load different files depending on the folder you open. Pick the one you start in.",
         "route": "/map",
-        "capture": "/map?root={home}/code/storefront",
+        "capture": "/map?select=~/code/storefront",
         "hotspots": [
           {
-            "selector": ".map-controls select",
+            "selector": ".tree-row.selected",
             "label": "Starting folder"
           }
         ]
@@ -137,43 +138,35 @@
         "title": "Global files load first",
         "text": "Your global CLAUDE.md and every skill's short description load in every session, wherever you start.",
         "route": "/map",
-        "capture": "/map?root={home}/code/storefront",
+        "capture": "/map?select=~/code/storefront",
         "hotspots": [
           {
-            "selector": ".map-kind-global",
+            "selector": ".tree-row[data-node-id='~/.claude']",
             "label": "~/.claude: applies everywhere"
           }
         ]
       },
       {
         "title": "Then each folder on the way down",
-        "text": "Claude also reads the CLAUDE.md in every folder above your project. Folders that load nothing still show, so you can see the whole path.",
+        "text": "Claude also reads the CLAUDE.md in every folder above your project. The tree shows the whole path down, so you can see where each one lives.",
         "route": "/map",
-        "capture": "/map?root={home}/code/storefront",
+        "capture": "/map?select=~/code/storefront",
         "hotspots": [
           {
-            "selector": ".map-group:has-text('nothing loads from here') >> nth=0",
-            "label": "Your home folder: nothing here"
-          },
-          {
-            "selector": ".map-group:has(.map-folder-name:text-is('~/code'))",
+            "selector": ".tree-row[data-node-id='~/code']",
             "label": "A parent folder's CLAUDE.md"
           }
         ]
       },
       {
         "title": "The project and its memory load last",
-        "text": "The project's own instructions, always-on rules and memory index come last. Click any file to open it.",
+        "text": "The project's own instructions, always-on rules and memory index come last. The detail panel lists everything in load order. Click any file to open it.",
         "route": "/map",
-        "capture": "/map?root={home}/code/storefront",
+        "capture": "/map?select=~/code/storefront",
         "hotspots": [
           {
-            "selector": ".map-group:has-text('~/code/storefront') >> nth=0",
-            "label": "The project's own files"
-          },
-          {
-            "selector": ".map-kind-memory",
-            "label": "Claude's memory for this folder"
+            "selector": ".map-detail .session-items",
+            "label": "Everything this folder loads, in order"
           }
         ]
       },
@@ -181,7 +174,7 @@
         "title": "Compare with Cursor",
         "text": "Switch to Cursor to see what it loads in the same folder. Linking AGENTS.md and mirroring rules makes the two match.",
         "route": "/map",
-        "capture": "/map?root={home}/code/storefront",
+        "capture": "/map?select=~/code/storefront",
         "actions": [
           {
             "click": "role=radio[name='Cursor']"

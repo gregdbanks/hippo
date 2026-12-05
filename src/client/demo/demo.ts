@@ -8,6 +8,11 @@ interface Snapshot {
 
 const snapshot: Snapshot = await (await fetch('./snapshot.json')).json();
 const contents = { ...snapshot.contents };
+const overrides: { folders: Record<string, { icon: string | null; label: string | null }>; skills: Record<string, string>; categories: { id: string; label: string; icon: string }[] } = {
+  folders: { [`${snapshot.inventory.home}/code`]: { icon: 'briefcase', label: null } },
+  skills: {},
+  categories: [{ id: 'northwind', label: 'Northwind only', icon: 'box' }],
+};
 
 function templateFor(kind: string, name: string): string {
   if (kind === 'cursorRule') return `---\ndescription: \nglobs: \nalwaysApply: false\n---\n\n# ${name}\n\n- \n`;
@@ -72,6 +77,20 @@ mockIPC((cmd, args) => {
       return false;
     case 'list_guides':
       return [];
+    case 'get_map_overrides':
+      return structuredClone(overrides);
+    case 'set_folder_override': {
+      const { path, icon, label } = a as { path: string; icon: string | null; label: string | null };
+      if (icon || label) overrides.folders[path] = { icon, label };
+      else delete overrides.folders[path];
+      return structuredClone(overrides);
+    }
+    case 'set_skill_category': {
+      const { name, category } = a as { name: string; category: string | null };
+      if (category) overrides.skills[name] = category;
+      else delete overrides.skills[name];
+      return structuredClone(overrides);
+    }
     default:
       return { ok: true };
   }

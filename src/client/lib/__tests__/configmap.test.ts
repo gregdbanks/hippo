@@ -1,0 +1,303 @@
+import { describe, expect, it } from 'vitest';
+import type { ConfigFile, Inventory, MapOverrides, Project } from '../types';
+import {
+  CATEGORIES,
+  buildTree,
+  categoriesWith,
+  categorize,
+  folderIds,
+  indexTree,
+  readMapView,
+  skillTree,
+  skillInfos,
+  skillOrigin,
+  skillsByCategory,
+  visibleIds,
+  writeMapView,
+  type TreeFolder,
+  type TreeNode,
+} from '../configmap';
+
+const home = '/Users/a';
+
+function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
+  const isSkill = path.endsWith('/SKILL.md');
+  const parts = path.split('/');
+  return {
+    path,
+    name: isSkill ? parts[parts.length - 2] : parts[parts.length - 1],
+    tool: 'claude',
+    kind: isSkill ? 'skill' : 'instructions',
+    loading: isSkill ? 'onDemand' : 'always',
+    loadingNote: '',
+    description: '',
+    lines: 10,
+    bytes: 100,
+    tokens: 30,
+    modified: '',
+    budgets: [],
+    issues: [],
+    linkTarget: null,
+    mirroredFrom: null,
+    references: [],
+    ...over,
+  };
+}
+
+function project(root: string, files: ConfigFile[], over: Partial<Project> = {}): Project {
+  return {
+    root,
+    name: root,
+    exists: true,
+    memorySlug: null,
+    files,
+    claudeSession: { tokens: 0, items: [] },
+    cursorSession: { tokens: 0, items: [] },
+    agentsLink: 'noClaudeMd',
+    mirror: [],
+    usesCursor: false,
+    worktreeOf: null,
+    ...over,
+  };
+}
+
+function inventory(over: Partial<Inventory> = {}): Inventory {
+  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], ...over };
+}
+
+const skillRef = (path: string) => ({ label: path.split('/').slice(-2)[0], path, kind: 'skill' as const });
+
+describe('categorize', () => {
+  it('places a skill by keywords in its name', () => {
+    expect(categorize('pr-launcher', '')).toBe('ship');
+    expect(categorize('smoke-tests', '')).toBe('verify');
+    expect(categorize('theme-painter', '')).toBe('design');
+    expect(categorize('api-scaffold', '')).toBe('build');
+    expect(categorize('memo-writer', '')).toBe('write');
+    expect(categorize('browser-pilot', '')).toBe('tools');
+  });
+
+  it('falls back to the description, then to other', () => {
+    expect(categorize('wand', 'Run the end to end tests in the browser')).toBe('verify');
+    expect(categorize('zebra', 'Feeds the zebra')).toBe('other');
+  });
+
+  it('prefers the name over the description and tests over tools', () => {
+    expect(categorize('browser-tests', 'Use when drafting a message')).toBe('verify');
+    expect(categorize('tests-in-browser', '')).toBe('verify');
+  });
+
+  it('lists seven categories ending with other', () => {
+    expect(CATEGORIES.map(c => c.id)).toEqual(['ship', 'verify', 'design', 'build', 'write', 'tools', 'other']);
+  });
+
+  it('lets a local override move a skill, including to a custom category', () => {
+    const overrides: MapOverrides = { folders: {}, skills: { zebra: 'design', wand: 'ops', 'pr-launcher': 'nope' }, categories: [{ id: 'ops', label: 'Ops', icon: 'cog' }] };
+    expect(categorize('zebra', '', overrides)).toBe('design');
+    expect(categorize('wand', '', overrides)).toBe('ops');
+    expect(categorize('pr-launcher', '', overrides)).toBe('ship');
+    expect(categoriesWith(overrides).map(c => c.id)).toEqual(['ship', 'verify', 'design', 'build', 'write', 'tools', 'ops', 'other']);
+  });
+});
+
+describe('skillOrigin', () => {
+  it('tells personal, synced, plugin, project and cursor skills apart', () => {
+    expect(skillOrigin(home, `${home}/.claude/skills/wand/SKILL.md`)).toEqual({ origin: 'personal', plugin: null });
+    expect(skillOrigin(home, `${home}/.claude/skills/synced/abc_def/wand/SKILL.md`)).toEqual({ origin: 'synced', plugin: null });
+    expect(skillOrigin(home, `${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`)).toEqual({ origin: 'plugin', plugin: 'paint' });
+    expect(skillOrigin(home, `${home}/code/shop/.claude/skills/wand/SKILL.md`)).toEqual({ origin: 'project', plugin: null });
+    expect(skillOrigin(home, `${home}/.cursor/skills/wand/SKILL.md`)).toEqual({ origin: 'cursor', plugin: null });
+  });
+});
+
+describe('skillInfos', () => {
+  const launcher = `${home}/.claude/skills/pr-launcher/SKILL.md`;
+  const smoke = `${home}/.claude/skills/smoke-tests/SKILL.md`;
+  const shopSkill = `${home}/code/shop/.claude/skills/shop-tests/SKILL.md`;
+  const copySkill = `${home}/code/shop-pr1/.claude/skills/shop-tests/SKILL.md`;
+  const inv = inventory({
+    claudeGlobal: [
+      file(`${home}/.claude/CLAUDE.md`, { references: [skillRef(launcher)] }),
+      file(`${home}/.claude/rules/style.md`, { kind: 'rule', references: [skillRef(smoke)] }),
+      file(launcher, { references: [skillRef(smoke)] }),
+      file(smoke),
+    ],
+    projects: [
+      project(`${home}/code/shop`, [file(shopSkill)]),
+      project(`${home}/code/shop-pr1`, [file(copySkill)], { worktreeOf: `${home}/code/shop` }),
+    ],
+  });
+  const infos = skillInfos(inv);
+  const by = (path: string) => infos.find(i => i.file.path === path)!;
+
+  it('links what a skill calls and what calls it', () => {
+    expect(by(launcher).calls.map(f => f.path)).toEqual([smoke]);
+    expect(by(smoke).calledBy.map(f => f.path)).toEqual([launcher]);
+    expect(by(smoke).calls).toEqual([]);
+  });
+
+  it('lists the instruction and rule files that name a skill as triggers', () => {
+    expect(by(launcher).triggers.map(f => f.name)).toEqual(['CLAUDE.md']);
+    expect(by(smoke).triggers.map(f => f.name)).toEqual(['style.md']);
+  });
+
+  it('marks a skill in a git worktree as a copy of the main repo skill', () => {
+    expect(by(copySkill).copyOf).toBe(shopSkill);
+    expect(by(shopSkill).copyOf).toBeNull();
+    expect(by(launcher).copyOf).toBeNull();
+  });
+
+  it('groups skills by category, counting copies separately', () => {
+    const groups = skillsByCategory(infos);
+    expect(groups.map(g => g.category.id)).toEqual(['ship', 'verify']);
+    const verify = groups.find(g => g.category.id === 'verify')!;
+    expect(verify.skills.map(s => s.name)).toEqual(['shop-tests', 'shop-tests', 'smoke-tests']);
+    expect(verify.count).toBe(2);
+  });
+});
+
+describe('buildTree', () => {
+  const memory = `${home}/.claude/projects/-Users-a-code-shop/memory/MEMORY.md`;
+  const inv = inventory({
+    claudeGlobal: [
+      file(`${home}/.claude/CLAUDE.md`),
+      file(`${home}/.claude/skills/wand/SKILL.md`),
+      file(`${home}/.claude/skills/synced/abc_def/morning/SKILL.md`),
+      file(`${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`),
+    ],
+    cursorGlobal: [file(`${home}/.cursor/rules/ask.mdc`, { tool: 'cursor', kind: 'rule' })],
+    projects: [
+      project(`${home}/code/shop`, [file(`${home}/code/shop/CLAUDE.md`), file(memory, { kind: 'memoryIndex' })], { memorySlug: '-Users-a-code-shop' }),
+      project(`${home}/code/api`, [file(`${home}/code/api/CLAUDE.md`)]),
+      project(`${home}/code/shop-pr1`, [file(`${home}/code/shop-pr1/CLAUDE.md`)], { worktreeOf: `${home}/code/shop` }),
+    ],
+  });
+  const root = buildTree(inv);
+  const folder = (node: TreeFolder, name: string): TreeFolder => {
+    const hit = node.children.find((c): c is TreeFolder => c.type === 'folder' && c.name === name);
+    if (!hit) throw new Error(`no folder ${name} in ${node.name}`);
+    return hit;
+  };
+  const names = (nodes: TreeNode[]) => nodes.map(n => n.name);
+
+  it('starts at home with dot folders first, then projects', () => {
+    expect(root.name).toBe('~');
+    expect(root.icon).toBe('home');
+    expect(names(root.children)).toEqual(['.claude', '.cursor', 'code']);
+  });
+
+  it('shows skills as leaves named after their folder, with synced and plugin skills grouped', () => {
+    const claude = folder(root, '.claude');
+    expect(claude.icon).toBe('gear');
+    expect(names(folder(claude, 'skills').children)).toEqual(['synced', 'wand']);
+    expect(names(folder(folder(claude, 'skills'), 'synced').children)).toEqual(['morning']);
+    const plugins = folder(claude, 'plugins');
+    expect(plugins.icon).toBe('puzzle');
+    expect(names(folder(plugins, 'paint').children)).toEqual(['brush']);
+  });
+
+  it('files memory under a folder named after its project', () => {
+    const projects = folder(folder(root, '.claude'), 'projects');
+    const mem = folder(projects, 'memory for ~/code/shop');
+    expect(mem.icon).toBe('brain');
+    expect(names(mem.children)).toEqual(['MEMORY.md']);
+  });
+
+  it('picks folder icons from what a folder holds', () => {
+    const code = folder(root, 'code');
+    expect(code.icon).toBe('briefcase');
+    expect(folder(code, 'shop').icon).toBe('code');
+    expect(folder(code, 'shop-pr1').icon).toBe('branch');
+    expect(folder(code, 'shop').project?.root).toBe(`${home}/code/shop`);
+    expect(code.project).toBeNull();
+  });
+
+  it('counts files by kind and by always loading, skipping worktree copies', () => {
+    expect(root.counts.skill).toBe(3);
+    expect(root.counts.instructions).toBe(3);
+    expect(root.alwaysLoaded).toBe(5);
+    expect(folder(root, 'code').counts.instructions).toBe(2);
+    expect(folder(root, 'code').fileCount).toBe(3);
+  });
+
+  it('applies local icon and label overrides to folders', () => {
+    const overrides: MapOverrides = { folders: { [`${home}/code`]: { icon: 'rocket', label: 'Work' } }, skills: {}, categories: [] };
+    const code = buildTree(inv, overrides).children.find((c): c is TreeFolder => c.type === 'folder' && c.id === '~/code')!;
+    expect(code.icon).toBe('rocket');
+    expect(code.name).toBe('Work');
+  });
+
+  it('shows a second profile folder with its own files and links back to the main profile', () => {
+    const review = `${home}/.claude-review`;
+    const withProfile = inventory({
+      claudeGlobal: inv.claudeGlobal,
+      profiles: [{
+        root: review,
+        name: '~/.claude-review',
+        files: [file(`${review}/settings.json`, { kind: 'settings', loading: 'config' })],
+        links: [
+          { name: 'CLAUDE.md', path: `${review}/CLAUDE.md`, target: `${home}/.claude/CLAUDE.md` },
+          { name: 'skills', path: `${review}/skills`, target: `${home}/.claude/skills` },
+          { name: 'projects/-Users-a-code-shop/memory', path: `${review}/projects/-Users-a-code-shop/memory`, target: `${home}/.claude/projects/-Users-a-code-shop/memory` },
+        ],
+      }],
+      projects: inv.projects,
+    });
+    const tree = buildTree(withProfile);
+    const profile = folder(tree, '.claude-review');
+    expect(profile.icon).toBe('gear');
+    expect(profile.children.map(c => `${c.type}:${c.name}`)).toEqual(['folder:projects', 'link:CLAUDE.md', 'file:settings.json', 'link:skills']);
+    expect(folder(profile, 'projects').children.map(c => `${c.type}:${c.name}`)).toEqual(['link:memory for ~/code/shop']);
+    const links = [...profile.children, ...folder(profile, 'projects').children].filter(c => c.type === 'link');
+    expect(links.map(l => (l.type === 'link' ? l.targetId : ''))).toEqual([`${home}/.claude/CLAUDE.md`, '~/.claude/skills', '~/.claude/projects/memory for ~/code/shop']);
+    expect(profile.fileCount).toBe(1);
+    expect(tree.counts.skill).toBe(3);
+  });
+
+  it('filters by name and expands the way down to each match', () => {
+    const ids = visibleIds(root, 'brush');
+    expect(ids?.has(`${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`)).toBe(true);
+    expect(ids?.has(folder(folder(root, '.claude'), 'plugins').id)).toBe(true);
+    expect(ids?.has(folder(root, 'code').id)).toBe(false);
+    expect(visibleIds(root, '')).toBeNull();
+    expect(folderIds(root)).toContain(folder(root, 'code').id);
+  });
+});
+
+describe('skillTree and indexTree', () => {
+  const smoke = `${home}/.claude/skills/smoke-tests/SKILL.md`;
+  const inv = inventory({ claudeGlobal: [file(smoke), file(`${home}/.claude/skills/zebra/SKILL.md`)] });
+  const skills = skillTree(skillsByCategory(skillInfos(inv)));
+
+  it('builds a tree of categories holding skill leaves', () => {
+    expect(skills.id).toBe('skills');
+    expect(skills.children.map(c => c.name)).toEqual(['Test and verify', 'Other']);
+    const verify = skills.children[0];
+    expect(verify.type === 'folder' && verify.icon).toBe('flask');
+    expect(verify.type === 'folder' && verify.children.map(c => c.id)).toEqual([`skills/verify/${smoke}`]);
+    expect(verify.type === 'folder' && verify.counts.skill).toBe(1);
+    expect(skills.fileCount).toBe(2);
+  });
+
+  it('indexes every node with the ids above it', () => {
+    const { nodes, ancestors } = indexTree([buildTree(inv), skills]);
+    expect(nodes.get(smoke)?.type).toBe('file');
+    expect(ancestors.get(smoke)).toEqual(['~', '~/.claude', '~/.claude/skills']);
+    expect(ancestors.get(`skills/verify/${smoke}`)).toEqual(['skills', 'skills/verify']);
+  });
+});
+
+describe('map view preference', () => {
+  it('remembers the view and survives broken storage', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    expect(readMapView(storage)).toBe('tree');
+    writeMapView(storage, 'radial');
+    expect(readMapView(storage)).toBe('radial');
+    store.set('hippo-map-view', 'bogus');
+    expect(readMapView(storage)).toBe('tree');
+    const broken = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
+    expect(readMapView(broken)).toBe('tree');
+    expect(() => writeMapView(broken, 'tree')).not.toThrow();
+  });
+});

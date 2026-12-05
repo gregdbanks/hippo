@@ -42,7 +42,7 @@ export function useInventory(): InventoryState {
 }
 
 export function allFiles(inv: Inventory): ConfigFile[] {
-  return [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files)];
+  return [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files), ...inv.profiles.flatMap(p => p.files)];
 }
 
 export function findFile(inv: Inventory | null, path: string | null): ConfigFile | null {

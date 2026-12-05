@@ -91,6 +91,24 @@ pub struct Project {
     pub agents_link: AgentsLink,
     pub mirror: Vec<MirrorItem>,
     pub uses_cursor: bool,
+    pub worktree_of: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileLink {
+    pub name: String,
+    pub path: String,
+    pub target: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub root: String,
+    pub name: String,
+    pub files: Vec<ConfigFile>,
+    pub links: Vec<ProfileLink>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -101,6 +119,7 @@ pub struct Inventory {
     pub claude_global: Vec<ConfigFile>,
     pub cursor_global: Vec<ConfigFile>,
     pub projects: Vec<Project>,
+    pub profiles: Vec<Profile>,
 }
 
 const SCAN_DEPTH: usize = 3;
@@ -130,6 +149,7 @@ pub fn build(home: &Path) -> Inventory {
                 agents_link: AgentsLink::NoClaudeMd,
                 mirror: Vec::new(),
                 uses_cursor: false,
+                worktree_of: worktree_of(&root),
             }
         })
         .filter(|p| !p.files.is_empty())
@@ -156,7 +176,52 @@ pub fn build(home: &Path) -> Inventory {
         claude_global,
         cursor_global,
         projects,
+        profiles: profile_dirs(home).into_iter().map(|root| profile(home, &root)).collect(),
     }
+}
+
+fn profile_dirs(home: &Path) -> Vec<PathBuf> {
+    list_dir(home)
+        .into_iter()
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).map(crate::util::config_paths::is_profile_dir).unwrap_or(false))
+        .filter(|p| is_dir(p) && (p.join("settings.json").is_file() || p.join("CLAUDE.md").symlink_metadata().is_ok()))
+        .collect()
+}
+
+fn link_target(path: &Path) -> Option<PathBuf> {
+    let target = std::fs::read_link(path).ok()?;
+    Some(if target.is_absolute() { target } else { path.parent()?.join(target) })
+}
+
+fn profile(home: &Path, root: &Path) -> Profile {
+    let mut paths = Vec::new();
+    let mut links = Vec::new();
+    let mut visit = |path: PathBuf, expand: &dyn Fn(&Path) -> Vec<PathBuf>| match link_target(&path) {
+        Some(target) => links.push(ProfileLink {
+            name: path.strip_prefix(root).unwrap_or(&path).to_string_lossy().to_string(),
+            path: path.to_string_lossy().to_string(),
+            target: target.to_string_lossy().to_string(),
+        }),
+        None => paths.extend(expand(&path)),
+    };
+    let single = |p: &Path| if p.is_file() { vec![p.to_path_buf()] } else { Vec::new() };
+    for name in ["CLAUDE.md", "settings.json", "settings.local.json"] {
+        visit(root.join(name), &single);
+    }
+    visit(root.join("rules"), &|p| files_under(p, &|f| ends_with_any(f, &[".md"])));
+    visit(root.join("skills"), &|p| {
+        let mut out = skill_files(p);
+        out.extend(synced_skill_files(&p.join("synced")));
+        out
+    });
+    for project in list_dir(&root.join("projects")).into_iter().filter(|p| is_dir(p)) {
+        visit(project.join("memory"), &|p| {
+            let mut mem: Vec<PathBuf> = list_dir(p).into_iter().filter(|f| ends_with_any(f, &[".md"])).collect();
+            mem.sort_by_key(|f| f.file_name().map(|n| n != "MEMORY.md").unwrap_or(true));
+            mem
+        });
+    }
+    Profile { root: root.to_string_lossy().to_string(), name: display(home, root), files: to_config_files(home, paths), links }
 }
 
 pub fn slug_for(path: &Path) -> String {
@@ -232,11 +297,32 @@ fn ends_with_any(p: &Path, exts: &[&str]) -> bool {
     exts.iter().any(|e| name.ends_with(e))
 }
 
+fn synced_skill_files(synced_dir: &Path) -> Vec<PathBuf> {
+    list_dir(synced_dir).into_iter().filter(|d| follows_to_dir(d)).flat_map(|d| skill_files(&d)).collect()
+}
+
+fn plugin_skill_files(dot: &Path) -> Vec<PathBuf> {
+    let Ok(text) = std::fs::read_to_string(dot.join("plugins/installed_plugins.json")) else { return Vec::new() };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+    let Some(plugins) = json.get("plugins").and_then(|p| p.as_object()) else { return Vec::new() };
+    let mut installs: Vec<&str> = plugins
+        .values()
+        .filter_map(|v| v.as_array())
+        .flatten()
+        .filter_map(|i| i.get("installPath").and_then(|p| p.as_str()))
+        .collect();
+    installs.sort();
+    installs.dedup();
+    installs.into_iter().flat_map(|p| skill_files(&Path::new(p).join("skills"))).collect()
+}
+
 fn global_claude_files(home: &Path) -> Vec<ConfigFile> {
     let dot = home.join(".claude");
     let mut paths = vec![dot.join("CLAUDE.md"), dot.join("settings.json"), dot.join("settings.local.json")];
     paths.extend(files_under(&dot.join("rules"), &|p| ends_with_any(p, &[".md"])));
     paths.extend(skill_files(&dot.join("skills")));
+    paths.extend(synced_skill_files(&dot.join("skills/synced")));
+    paths.extend(plugin_skill_files(&dot));
     to_config_files(home, paths)
 }
 
@@ -285,6 +371,17 @@ fn project_files(home: &Path, root: &Path, slug: Option<&str>, exists: bool) -> 
 
 fn is_linked_worktree(dir: &Path) -> bool {
     dir.join(".git").is_file()
+}
+
+fn worktree_of(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join(".git")).ok()?;
+    let gitdir = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let worktrees = Path::new(gitdir).parent()?;
+    if worktrees.file_name()? != "worktrees" {
+        return None;
+    }
+    let main = worktrees.parent()?.parent()?;
+    Some(main.to_string_lossy().to_string())
 }
 
 fn looks_like_project(home: &Path, dir: &Path) -> bool {
@@ -505,7 +602,13 @@ fn reference_candidates(content: &str) -> Vec<(String, bool)> {
     use std::sync::OnceLock;
     static PATTERNS: OnceLock<Vec<(regex::Regex, bool)>> = OnceLock::new();
     let patterns = PATTERNS.get_or_init(|| {
-        [(r"\]\(([^)\s]+)\)", false), (r"`([^`\s]+)`", false), (r"(?m)(?:^|\s)@([~\w./-]+)", false), (r"(?m)(?:^|[\s(`])/([a-z0-9][a-z0-9_-]*)\b", true)]
+        [
+            (r"\]\(([^)\s]+)\)", false),
+            (r"`([^`\s]+)`", false),
+            (r"(?m)(?:^|\s)@([~\w./-]+)", false),
+            (r"(?m)(?:^|[\s(`])/([a-z0-9][a-z0-9_-]*)\b", true),
+            (r"(?m)(?:^|[\s(])`?([a-z0-9][a-z0-9_-]*)`? skill\b", true),
+        ]
             .iter()
             .map(|(p, slash)| (regex::Regex::new(p).expect("valid pattern"), *slash))
             .collect()
@@ -1133,6 +1236,94 @@ mod tests {
         let refs: Vec<&str> = file(&inv.claude_global, ".claude/CLAUDE.md").references.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(refs.len(), 2, "{:?}", refs);
         assert!(file(&inv.claude_global, ".claude/CLAUDE.md").references.iter().all(|r| r.kind == RefKind::Skill));
+    }
+
+    #[test]
+    fn skills_named_in_prose_are_linked() {
+        let h = Home::new();
+        h.write(".claude/skills/browser-testing/SKILL.md", "---\nname: browser-testing\ndescription: x\n---\n");
+        h.write(".claude/skills/investigating-bugs/SKILL.md", "---\nname: investigating-bugs\ndescription: x\n---\n");
+        h.write(".claude/skills/review/SKILL.md", "---\nname: review\ndescription: x\n---\n");
+        h.write(".claude/CLAUDE.md", "Always use the `browser-testing` skill first.\nLoad the investigating-bugs skill before diagnosing.\nDo a `review` of the code, then review again.\n");
+        let inv = h.inv();
+        let refs: Vec<&str> = file(&inv.claude_global, ".claude/CLAUDE.md").references.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(refs, vec!["browser-testing", "investigating-bugs"], "{:?}", refs);
+    }
+
+    #[test]
+    fn skill_bodies_link_the_skills_they_call() {
+        let h = Home::new();
+        h.write(".claude/skills/execute/SKILL.md", "---\nname: execute\ndescription: x\n---\n1. Run /browser-testing.\n2. Use the `reviewer-pass` skill.\n");
+        h.write(".claude/skills/browser-testing/SKILL.md", "---\nname: browser-testing\ndescription: x\n---\n");
+        h.write(".claude/skills/reviewer-pass/SKILL.md", "---\nname: reviewer-pass\ndescription: x\n---\n");
+        let inv = h.inv();
+        let refs = &file(&inv.claude_global, "execute/SKILL.md").references;
+        let mut names: Vec<&str> = refs.iter().map(|r| r.label.as_str()).collect();
+        names.sort();
+        assert_eq!(names, vec!["browser-testing", "reviewer-pass"]);
+        assert!(refs.iter().all(|r| r.kind == RefKind::Skill));
+    }
+
+    #[test]
+    fn plugin_and_synced_skills_are_global_skills() {
+        let h = Home::new();
+        let old = h.root.join(".claude/plugins/cache/official/figma/1.0.0");
+        let new = h.root.join(".claude/plugins/cache/official/figma/2.0.0");
+        h.write(".claude/plugins/cache/official/figma/1.0.0/skills/figma-use/SKILL.md", "---\nname: figma-use\ndescription: old\n---\n");
+        h.write(".claude/plugins/cache/official/figma/2.0.0/skills/figma-use/SKILL.md", "---\nname: figma-use\ndescription: new\n---\n");
+        h.write(".claude/plugins/cache/official/figma/2.0.0/skills/figma-spec/SKILL.md", "---\nname: figma-spec\ndescription: x\n---\n");
+        h.write(
+            ".claude/plugins/installed_plugins.json",
+            &format!(r#"{{"version":2,"plugins":{{"figma@official":[{{"installPath":"{}","version":"2.0.0"}}]}}}}"#, new.display()),
+        );
+        h.write(".claude/skills/synced/abc_def/morning/SKILL.md", "---\nname: morning\ndescription: x\n---\n");
+        let inv = h.inv();
+        let skills: Vec<&str> = inv.claude_global.iter().filter(|f| f.kind == Kind::Skill).map(|f| f.path.as_str()).collect();
+        assert_eq!(skills.len(), 3, "{:?}", skills);
+        assert!(skills.iter().any(|p| p.starts_with(new.to_str().unwrap())));
+        assert!(!skills.iter().any(|p| p.starts_with(old.to_str().unwrap())));
+        assert!(skills.iter().any(|p| p.ends_with("synced/abc_def/morning/SKILL.md")));
+        assert_eq!(file(&inv.claude_global, "figma-use/SKILL.md").description, "new");
+    }
+
+    #[test]
+    fn linked_worktree_projects_point_at_their_main_repo() {
+        let h = Home::new();
+        h.write("app/CLAUDE.md", "# app\n");
+        fs::create_dir_all(h.root.join("app/.git/worktrees/app-pr1")).unwrap();
+        h.write("app-pr1/CLAUDE.md", "# app\n");
+        h.write("app-pr1/.git", &format!("gitdir: {}/app/.git/worktrees/app-pr1\n", h.root.display()));
+        h.write(&format!(".claude/projects/{}/memory/MEMORY.md", h.slug("app-pr1")), "# Memory\n");
+        assert_eq!(h.project("app").worktree_of, None);
+        assert_eq!(h.project("app-pr1").worktree_of, Some(h.path("app")));
+    }
+
+    #[test]
+    fn extra_profile_dirs_list_their_own_files_and_their_links() {
+        let h = Home::new();
+        h.write(".claude/CLAUDE.md", "# main\n");
+        h.write(".claude/skills/wand/SKILL.md", "---\nname: wand\ndescription: x\n---\n");
+        h.write(".claude/projects/-Users-x/memory/MEMORY.md", "# Memory\n");
+        h.write(".claude-review/settings.json", "{}\n");
+        h.write(".claude-review/rules/review.md", "be strict\n");
+        std::os::unix::fs::symlink(h.root.join(".claude/CLAUDE.md"), h.root.join(".claude-review/CLAUDE.md")).unwrap();
+        std::os::unix::fs::symlink(h.root.join(".claude/skills"), h.root.join(".claude-review/skills")).unwrap();
+        fs::create_dir_all(h.root.join(".claude-review/projects/-Users-x")).unwrap();
+        std::os::unix::fs::symlink(h.root.join(".claude/projects/-Users-x/memory"), h.root.join(".claude-review/projects/-Users-x/memory")).unwrap();
+        h.write(".claude-empty/history.jsonl", "");
+        let inv = h.inv();
+        assert_eq!(inv.profiles.len(), 1, "{:?}", inv.profiles);
+        let p = &inv.profiles[0];
+        assert_eq!(p.root, h.path(".claude-review"));
+        let files: Vec<&str> = p.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(files, vec![h.path(".claude-review/settings.json"), h.path(".claude-review/rules/review.md")]);
+        let links: Vec<(&str, &str)> = p.links.iter().map(|l| (l.path.as_str(), l.target.as_str())).collect();
+        assert_eq!(links, vec![
+            (h.path(".claude-review/CLAUDE.md").as_str(), h.path(".claude/CLAUDE.md").as_str()),
+            (h.path(".claude-review/skills").as_str(), h.path(".claude/skills").as_str()),
+            (h.path(".claude-review/projects/-Users-x/memory").as_str(), h.path(".claude/projects/-Users-x/memory").as_str()),
+        ]);
+        assert!(inv.claude_global.iter().all(|f| !f.path.contains(".claude-review")));
     }
 
     #[test]

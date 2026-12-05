@@ -58,9 +58,15 @@ const skill = (name, description, body) => write(`.claude/skills/${name}/SKILL.m
 skill('browser-testing', 'Use whenever testing anything a user can see in the storefront or mobile app. Covers the dev server, light and dark mode, phone width and what counts as a real repro.',
   '# Browser testing\n\n- Dev server on port 3000.\n- Check light mode, dark mode, desktop and 390px.\n- Say what was faked (stubbed responses, injected state).');
 skill('writing-prs', 'Use when writing a commit message, PR description or review reply. Covers tone, length and the pre-commit cleanup.',
-  '# Writing PRs\n\n- Review the full diff first.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.');
+  '# Writing PRs\n\n- Review the full diff first.\n- Run the `browser-testing` skill on anything visual before asking to commit.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.');
 skill('investigating-bugs', 'Use when a bug report says data is missing or wrong. Covers checking the API before the UI and how to state a cause.',
-  '# Investigating bugs\n\n1. Call the endpoint and read the real response.\n2. Check dev and prod.\n3. Only say "confirmed" when you traced the cause end to end.');
+  '# Investigating bugs\n\n1. Call the endpoint and read the real response.\n2. Check dev and prod.\n3. Reproduce in the UI with /browser-testing.\n4. Only say "confirmed" when you traced the cause end to end.');
+write('.claude/skills/synced/4f1c2e7a-demo_9b8d6c5e-demo/release-notes/SKILL.md', '---\nname: release-notes\ndescription: Use when drafting release notes or a changelog entry for a Northwind deploy. Covers tone and what to leave out.\n---\n\n# Release notes\n\n- One line per user-visible change.\n- Link the PR, not the ticket.\n');
+
+const pluginRoot = '.claude/plugins/cache/northwind-tools/storybook/1.4.0';
+write(`${pluginRoot}/skills/story-writer/SKILL.md`, '---\nname: story-writer\ndescription: Use when adding or updating a Storybook story for a storefront component. Covers args, controls and the docs tab.\n---\n\n# Story writer\n\n- One story per visual state.\n- Check the story with /browser-testing before opening a PR.\n');
+write(`${pluginRoot}/skills/visual-diff/SKILL.md`, '---\nname: visual-diff\ndescription: Use to compare screenshots of a component before and after a change and report what moved.\n---\n\n# Visual diff\n\n- Same viewport, same data, same theme.\n');
+write('.claude/plugins/installed_plugins.json', JSON.stringify({ version: 2, plugins: { 'storybook@northwind-tools': [{ scope: 'user', installPath: path.join(realRoot, pluginRoot), version: '1.4.0' }] } }, null, 2) + '\n');
 
 write('.cursor/rules/ask-before-committing.mdc', '---\ndescription: Ask before any git commit\nalwaysApply: true\n---\n\nNever commit or push without asking first.\n');
 
@@ -104,7 +110,15 @@ link('code/storefront/AGENTS.md', 'CLAUDE.md');
 write('code/storefront/docs/claude/architecture.md', '# Storefront architecture\n\nOrders flow from the cart to the checkout service, then to the order API.\n');
 write('code/storefront/.claude/rules/forms.md', '---\ndescription: Form conventions\npaths:\n  - "src/forms/**/*.tsx"\n---\n\n- Every input has a label.\n- Show errors under the field, not in a toast.\n');
 write('code/storefront/.claude/rules/style.md', '# Code style\n\n- Few comments. Explain why, never what.\n- Prefer a clear name over a comment.\n');
+write('code/storefront/.claude/skills/checkout-flow/SKILL.md', '---\nname: checkout-flow\ndescription: Use when changing any checkout step. Covers the order of steps, what each one validates and the tests to run.\n---\n\n# Checkout flow\n\n1. Cart, address, payment, review, done. Never reorder.\n2. Run the checkout e2e suite with /browser-testing.\n');
 fs.mkdirSync(path.join(root, 'code/storefront/.cursor'), { recursive: true });
+fs.mkdirSync(path.join(root, 'code/storefront/.git/worktrees/storefront-pr12'), { recursive: true });
+write('code/storefront-pr12/.git', `gitdir: ${path.join(realRoot, 'code/storefront/.git/worktrees/storefront-pr12')}\n`);
+write('code/storefront-pr12/CLAUDE.md', storefront);
+write('code/storefront-pr12/.claude/rules/style.md', '# Code style\n\n- Few comments. Explain why, never what.\n- Prefer a clear name over a comment.\n');
+write('code/storefront-pr12/.claude/skills/checkout-flow/SKILL.md', '---\nname: checkout-flow\ndescription: Use when changing any checkout step. Covers the order of steps, what each one validates and the tests to run.\n---\n\n# Checkout flow\n\n1. Cart, address, payment, review, done. Never reorder.\n2. Run the checkout e2e suite with /browser-testing.\n');
+write(`.claude/projects/${slug('code/storefront-pr12')}/memory/MEMORY.md`, '# Memory\n\n- [PR 12 scope](project_pr12_scope.md) - only the address step changes in this branch\n');
+write(`.claude/projects/${slug('code/storefront-pr12')}/memory/project_pr12_scope.md`, '---\nname: PR 12 scope\ndescription: only the address step changes in this branch\nmetadata:\n  type: project\n---\n\nAddress step only.\n');
 
 write('code/api-gateway/CLAUDE.md', `# API gateway\n\nThe public Northwind API. Node 20, Express.\n\n## Commands\n\n\`\`\`bash\nnpm run dev   # http://localhost:7100\nnpm test\n\`\`\`\n\n## Rules\n\n- Every route needs an integration test.\n- Never log request bodies; they can contain card data.\n`);
 fs.mkdirSync(path.join(root, 'code/api-gateway/.cursor'), { recursive: true });
@@ -120,5 +134,11 @@ write(`${mem}/reference_staging_login.md`, '---\nname: Staging login\ndescriptio
 write(`${mem}/project_q3_redesign.md`, '---\nname: Q3 redesign\ndescription: redesign of product pages, waiting on final designs\nmetadata:\n  type: project\n---\n\nWaiting on final designs.\n');
 age(`${mem}/project_q3_redesign.md`);
 age('code/api-gateway/CLAUDE.md');
+
+write('.claude-review/settings.json', JSON.stringify({ permissions: { allow: ['Read', 'Grep', 'Glob'], deny: ['Edit', 'Write', 'Bash(git push*)'] } }, null, 2) + '\n');
+link('.claude-review/CLAUDE.md', path.join(realRoot, '.claude/CLAUDE.md'));
+link('.claude-review/skills', path.join(realRoot, '.claude/skills'));
+fs.mkdirSync(path.join(root, `.claude-review/projects/${slug('code/storefront')}`), { recursive: true });
+link(`.claude-review/projects/${slug('code/storefront')}/memory`, path.join(realRoot, mem));
 
 console.log(root);

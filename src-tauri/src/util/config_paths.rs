@@ -21,12 +21,19 @@ pub enum Kind {
     Reference,
 }
 
+pub fn is_profile_dir(name: &str) -> bool {
+    name.strip_prefix(".claude-").map(|rest| !rest.is_empty()).unwrap_or(false)
+}
+
 pub fn classify(home: &Path, path: &Path) -> Option<(Tool, Kind)> {
     if !path.is_absolute() || path.components().any(|c| !matches!(c, Component::Normal(_) | Component::RootDir)) {
         return None;
     }
     let rel = path.strip_prefix(home).ok()?;
-    let parts: Vec<&str> = rel.iter().map(|p| p.to_str().unwrap_or("")).collect();
+    let mut parts: Vec<&str> = rel.iter().map(|p| p.to_str().unwrap_or("")).collect();
+    if parts.first().map(|p| is_profile_dir(p)).unwrap_or(false) {
+        parts[0] = ".claude";
+    }
     if parts.contains(&"node_modules") {
         return None;
     }
@@ -42,6 +49,10 @@ pub fn classify(home: &Path, path: &Path) -> Option<(Tool, Kind)> {
             Some("settings.json") | Some("settings.local.json") if n == i + 2 => return Some((Tool::Claude, Kind::Settings)),
             Some("rules") if n > i + 2 && name.ends_with(".md") => return Some((Tool::Claude, Kind::Rule)),
             Some("skills") if n == i + 4 && name == "SKILL.md" => return Some((Tool::Claude, Kind::Skill)),
+            Some("skills") if n == i + 6 && parts[i + 2] == "synced" && name == "SKILL.md" => return Some((Tool::Claude, Kind::Skill)),
+            Some("plugins") if n == i + 9 && parts[i + 2] == "cache" && parts[i + 6] == "skills" && name == "SKILL.md" => {
+                return Some((Tool::Claude, Kind::Skill))
+            }
             _ => {}
         }
     }
@@ -121,6 +132,27 @@ mod tests {
         assert_eq!(class("/Users/someone/code/app/.claude/rules/frontend/forms.md"), Some((Tool::Claude, Kind::Rule)));
         assert_eq!(class("/Users/someone/.claude/skills/review/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
         assert_eq!(class("/Users/someone/code/app/.claude/skills/router/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
+    }
+
+    #[test]
+    fn plugin_and_synced_skills_are_claude_skills() {
+        assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
+        assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/morning/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
+        assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/SKILL.md"), None);
+        assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/SKILL.md"), None);
+        assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/notes.md"), None);
+        assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/SKILL.md"), None);
+    }
+
+    #[test]
+    fn a_second_profile_dir_is_read_like_the_main_one() {
+        assert_eq!(class("/Users/someone/.claude-review/settings.json"), Some((Tool::Claude, Kind::Settings)));
+        assert_eq!(class("/Users/someone/.claude-review/CLAUDE.md"), Some((Tool::Claude, Kind::Instructions)));
+        assert_eq!(class("/Users/someone/.claude-review/skills/wand/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
+        assert_eq!(class("/Users/someone/.claude-review/rules/style.md"), Some((Tool::Claude, Kind::Rule)));
+        assert_eq!(class("/Users/someone/.claude-review/projects/-Users-someone/memory/MEMORY.md"), Some((Tool::Claude, Kind::MemoryIndex)));
+        assert_eq!(class("/Users/someone/code/.claude-review/settings.json"), None);
+        assert_eq!(class("/Users/someone/.claude-review/settings.json.bak"), None);
     }
 
     #[test]

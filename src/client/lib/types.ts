@@ -88,6 +88,20 @@ export interface Project {
   agentsLink: AgentsLink;
   mirror: MirrorItem[];
   usesCursor: boolean;
+  worktreeOf: string | null;
+}
+
+export interface ProfileLink {
+  name: string;
+  path: string;
+  target: string;
+}
+
+export interface Profile {
+  root: string;
+  name: string;
+  files: ConfigFile[];
+  links: ProfileLink[];
 }
 
 export interface Inventory {
@@ -96,6 +110,24 @@ export interface Inventory {
   claudeGlobal: ConfigFile[];
   cursorGlobal: ConfigFile[];
   projects: Project[];
+  profiles: Profile[];
+}
+
+export interface FolderOverride {
+  icon: string | null;
+  label: string | null;
+}
+
+export interface CustomCategory {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+export interface MapOverrides {
+  folders: Record<string, FolderOverride>;
+  skills: Record<string, string>;
+  categories: CustomCategory[];
 }
 
 export type NewFileKind = 'claudeRule' | 'cursorRule' | 'claudeSkill' | 'cursorSkill';
