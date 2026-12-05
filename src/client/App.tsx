@@ -9,6 +9,7 @@ import MemoryBrowser from './pages/MemoryBrowser';
 import HelpPage from './pages/HelpPage';
 import SearchPage from './pages/SearchPage';
 import GuidesPage from './pages/GuidesPage';
+import ConceptsPage from './pages/ConceptsPage';
 import hippoLogo from './hippo-logo.svg';
 import MapPage from './pages/MapPage';
 import { WelcomeTour } from './components/WelcomeTour';
@@ -42,6 +43,7 @@ export default function App() {
           <NavLink to="/map" className={navClass}>Map</NavLink>
           <NavLink to="/search" className={navClass}>Search</NavLink>
           <div className="section-label">Help</div>
+          <NavLink to="/concepts" className={navClass}>Concepts</NavLink>
           <NavLink to="/guides" className={navClass}>Guides</NavLink>
           <NavLink to="/help" className={navClass}>How it works</NavLink>
         </nav>
@@ -58,6 +60,7 @@ export default function App() {
           <Route path="/map" element={<MapPage />} />
           <Route path="/edit" element={<Editor />} />
           <Route path="/memories/:slug" element={<MemoryBrowser />} />
+          <Route path="/concepts" element={<ConceptsPage />} />
           <Route path="/guides" element={<GuidesPage />} />
           <Route path="/help" element={<HelpPage />} />
         </Routes>

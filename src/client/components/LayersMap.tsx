@@ -23,7 +23,7 @@ interface Props {
   toggleBand: (id: BandId) => void;
 }
 
-interface SettingsText {
+export interface SettingsText {
   path: string;
   text: string;
 }
@@ -42,7 +42,7 @@ const EMPTY: Record<BandId, string> = {
   never: 'Nothing. Everything Hippo found from here loads at some point.',
 };
 
-function loadSettingsTexts(paths: string[], set: (texts: SettingsText[]) => void): () => void {
+export function loadSettingsTexts(paths: string[], set: (texts: SettingsText[]) => void): () => void {
   let live = true;
   Promise.all(paths.map(path => invoke<FileData>('read_file', { path }).then(f => ({ path, text: f.content })).catch(() => ({ path, text: '' }))))
     .then(texts => { if (live) set(texts); });

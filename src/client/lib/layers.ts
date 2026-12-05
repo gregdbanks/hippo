@@ -159,6 +159,8 @@ export function assignBands(inv: Inventory, root: string, tool: ToolName, hooks:
     ...group('Rules', globals.filter(f => f.kind === 'rule' && f.loading === 'always' && inSession(f)).map(f => item(f, f.path, f.tokens))),
     ...group('Settings (read as config)', globals.filter(f => f.kind === 'settings').map(f => item(f, f.path, null))),
     ...group('Skill descriptions, one line each', globals.filter(f => f.kind === 'skill').map(f => item(f, f.path, measured(f))), 'Only the name and description. The body loads when the skill is used.', true),
+    ...group('Output styles (the active one is read at startup)', [...globals, ...chain].filter(f => f.kind === 'outputStyle').map(f => item(f, f.path, null))),
+    ...group('MCP servers (read as config)', [...globals, ...chain].filter(f => f.kind === 'mcp').map(f => item(f, f.path, null))),
   ];
 
   const notCounted = [...globals, ...chainOnly, ...own]
@@ -171,6 +173,9 @@ export function assignBands(inv: Inventory, root: string, tool: ToolName, hooks:
     ...group('Rules Cursor picks when relevant', chain.filter(f => f.kind === 'rule' && f.loading === 'agentDecides').map(f => item(f, f.path, f.tokens))),
     ...group('Rules used when @-mentioned', chain.filter(f => f.kind === 'rule' && f.loading === 'manual').map(f => item(f, f.path, f.tokens))),
     ...group('Reference docs', [...globals, ...chain].filter(f => f.kind === 'reference').map(f => item(f, f.path, f.tokens))),
+    ...group('Subagents', [...globals, ...chain].filter(f => f.kind === 'agent').map(f => item(f, f.path, f.tokens)), 'Each runs with its own context. Claude picks one by its description, or you @-mention it.'),
+    ...group('Slash commands', [...globals, ...chain].filter(f => f.kind === 'command').map(f => item(f, f.path, f.tokens)), 'Only when you type /name.'),
+    ...group('Workflows', [...globals, ...chain].filter(f => f.kind === 'workflow').map(f => item(f, f.path, f.tokens)), 'Only when you run one.'),
     ...group('Not counted for this folder', notCounted, 'Marked as loading every session, but Hippo does not count it for sessions started in this folder.'),
   ];
 

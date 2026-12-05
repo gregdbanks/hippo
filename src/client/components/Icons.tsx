@@ -32,6 +32,10 @@ const PATHS: Record<IconName, ReactElement> = {
   tree: <><path d="M4 4h6v4H4zM14 10h6v4h-6zM14 17h6v4h-6z" /><path d="M7 8v11h7M7 12h7" /></>,
   radial: <><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="9" /><path d="M12 3v6M12 15v6M3 12h6M15 12h6" /></>,
   layers: <><path d="M12 3l9 5-9 5-9-5z" /><path d="M3 12l9 5 9-5" /><path d="M3 16l9 5 9-5" /></>,
+  bot: <><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 4v4M8 4h8" /><circle cx="9" cy="14" r="1" /><circle cx="15" cy="14" r="1" /><path d="M2 13v3M22 13v3" /></>,
+  terminal: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9l3 3-3 3M12 15h5" /></>,
+  plug: <><path d="M9 2v5M15 2v5" /><path d="M6 7h12v4a6 6 0 0 1-12 0z" /><path d="M12 17v5" /></>,
+  flow: <><rect x="3" y="3" width="6" height="5" rx="1" /><rect x="15" y="3" width="6" height="5" rx="1" /><rect x="9" y="16" width="6" height="5" rx="1" /><path d="M6 8v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8M12 13v3" /></>,
   constellation: <><circle cx="5" cy="6" r="1.5" /><circle cx="19" cy="5" r="1.5" /><circle cx="12" cy="13" r="2" /><circle cx="6" cy="19" r="1.5" /><circle cx="19" cy="17" r="1.5" /><path d="M6.3 7l4.5 4.6M17.8 6l-4.3 5.3M10.8 14.6L7 17.8M13.8 14.3l4 2" /></>,
 };
 

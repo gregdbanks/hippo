@@ -1,0 +1,278 @@
+import type { ConfigFile, Inventory } from './types';
+import type { HookRow } from './layers';
+import type { IconName } from './configmap';
+import { skillOrigin } from './configmap';
+import { displayPath, editorLink } from './format';
+
+export type ConceptId =
+  | 'claudeMd'
+  | 'agentsMd'
+  | 'rules'
+  | 'settings'
+  | 'skills'
+  | 'subagents'
+  | 'commands'
+  | 'hooks'
+  | 'memory'
+  | 'outputStyles'
+  | 'plugins'
+  | 'mcp'
+  | 'workflows';
+
+export type Decider = 'you' | 'claude' | 'claudeCode';
+
+export const DECIDER_LABEL: Record<Decider, string> = {
+  you: 'You decide',
+  claude: 'Claude decides',
+  claudeCode: 'Claude Code enforces',
+};
+
+export interface Concept {
+  id: ConceptId;
+  title: string;
+  icon: IconName;
+  what: string;
+  where: string[];
+  when: string;
+  who: Decider;
+  whoNote: string;
+}
+
+export interface Example {
+  label: string;
+  to: string | null;
+}
+
+export interface OnThisMac {
+  count: number;
+  examples: Example[];
+}
+
+export interface Explainer {
+  title: string;
+  points: string[];
+  link: { label: string; to: string } | null;
+}
+
+export const CONCEPTS: Concept[] = [
+  {
+    id: 'claudeMd',
+    title: 'CLAUDE.md',
+    icon: 'scroll',
+    what: 'Standing instructions Claude reads before doing anything. CLAUDE.local.md is a private, per-machine addition, and @path imports pull in other files, up to 4 hops deep.',
+    where: ['~/.claude/CLAUDE.md', '<project>/CLAUDE.md, or .claude/CLAUDE.md', '<project>/CLAUDE.local.md (not in git)'],
+    when: 'At launch, for the folder you start in and every folder above it. One in a subfolder loads when Claude works on files there.',
+    who: 'you',
+    whoNote: 'You write it. Claude follows it as guidance; nothing enforces it.',
+  },
+  {
+    id: 'agentsMd',
+    title: 'AGENTS.md',
+    icon: 'scroll',
+    what: 'The cross-tool instructions file that Cursor and other agents read. Claude Code reads it only when no CLAUDE.md applies.',
+    where: ['<project>/AGENTS.md'],
+    when: 'At launch, only if there is no CLAUDE.md for that folder.',
+    who: 'you',
+    whoNote: 'You write it. Hippo can make it a link to CLAUDE.md so both tools read one file.',
+  },
+  {
+    id: 'rules',
+    title: 'Rules',
+    icon: 'list',
+    what: 'Smaller instruction files, one topic each, so CLAUDE.md stays short.',
+    where: ['~/.claude/rules/*.md', '<project>/.claude/rules/*.md'],
+    when: 'At launch when there is no paths: frontmatter. With paths:, only when Claude reads or edits a matching file.',
+    who: 'you',
+    whoNote: 'You write them. Guidance, like CLAUDE.md.',
+  },
+  {
+    id: 'settings',
+    title: 'Settings',
+    icon: 'sliders',
+    what: 'Permissions, hooks, enabled plugins, env vars and the model. JSON, not prose: Claude never sees it as text.',
+    where: ['~/.claude/settings.json (user)', '<project>/.claude/settings.json (shared)', '<project>/.claude/settings.local.json (this machine)', 'managed settings from your organization'],
+    when: 'At launch. Precedence: managed, then CLI flags, then local, project, user.',
+    who: 'claudeCode',
+    whoNote: 'Claude Code applies it. A denied permission stays denied whatever the prompt says.',
+  },
+  {
+    id: 'skills',
+    title: 'Skills',
+    icon: 'zap',
+    what: 'A how-to for one kind of task. Only the name and description sit in context; the full body loads when it is used, and Claude follows it in the current conversation.',
+    where: ['~/.claude/skills/<name>/SKILL.md', '<project>/.claude/skills/<name>/SKILL.md', 'skills inside plugins'],
+    when: 'Name and description at launch. The body when Claude matches the description or you type /name.',
+    who: 'claude',
+    whoNote: 'Claude decides when the description fits. You can force it with /name. With context: fork it runs as a subagent instead.',
+  },
+  {
+    id: 'subagents',
+    title: 'Subagents',
+    icon: 'bot',
+    what: 'A separate worker with a fresh context. It gets its own prompt, the task, CLAUDE.md and any preloaded skills, does the work on its own and returns a report. It never sees your conversation.',
+    where: ['~/.claude/agents/<name>.md', '<project>/.claude/agents/<name>.md', 'plugins, plus built-ins: Explore, Plan, general-purpose'],
+    when: 'When Claude picks one by its description for a task, or you @-mention it.',
+    who: 'claude',
+    whoNote: 'You define it in Markdown with frontmatter (name and description required; tools, model, skills, memory, isolation and more optional). Claude decides when to use it.',
+  },
+  {
+    id: 'commands',
+    title: 'Slash commands',
+    icon: 'terminal',
+    what: 'A single Markdown prompt that runs when you type /name. The older form of a skill.',
+    where: ['~/.claude/commands/<name>.md', '<project>/.claude/commands/<name>.md'],
+    when: 'Only when you type /name. If a skill has the same name, the skill wins.',
+    who: 'you',
+    whoNote: 'You run it. New ones should be skills.',
+  },
+  {
+    id: 'hooks',
+    title: 'Hooks',
+    icon: 'cog',
+    what: 'Shell commands Claude Code runs when something happens: before or after a tool call, on a notification, when Claude stops, at session start. The one thing that is enforced, not suggested.',
+    where: ['settings.json (user, project or local)', '<plugin>/hooks/hooks.json', 'frontmatter of a skill or agent'],
+    when: 'On the event they are registered for: PreToolUse, PostToolUse, Notification, Stop, SessionStart and others.',
+    who: 'claudeCode',
+    whoNote: 'Claude Code runs them. Claude cannot skip one.',
+  },
+  {
+    id: 'memory',
+    title: 'Memory',
+    icon: 'brain',
+    what: 'Notes Claude writes for itself across sessions: feedback, project facts, preferences. MEMORY.md is the index; topic files hold the detail.',
+    where: ['~/.claude/projects/<project>/memory/MEMORY.md', '~/.claude/projects/<project>/memory/<topic>.md'],
+    when: 'The first 200 lines (25KB) of MEMORY.md at launch. Topic files when Claude decides one is relevant.',
+    who: 'claude',
+    whoNote: 'Claude writes and reads it. You can edit it, and Hippo keeps the index in step.',
+  },
+  {
+    id: 'outputStyles',
+    title: 'Output styles',
+    icon: 'palette',
+    what: 'Changes how Claude responds, for example more explaining or terser answers, without changing what it can do.',
+    where: ['~/.claude/output-styles/<name>.md', '<project>/.claude/output-styles/<name>.md'],
+    when: 'Read at startup. Only the style selected in settings is active.',
+    who: 'you',
+    whoNote: 'You pick one in settings.',
+  },
+  {
+    id: 'plugins',
+    title: 'Plugins',
+    icon: 'puzzle',
+    what: 'A bundle you install once: skills, agents, hooks, commands and MCP servers together.',
+    where: ['~/.claude/plugins (installed copies)', 'settings.json: enabledPlugins'],
+    when: 'Each part loads like its standalone kind: skill descriptions at launch, hooks on events, and so on.',
+    who: 'you',
+    whoNote: 'You install and enable them. Their skills then behave like your own.',
+  },
+  {
+    id: 'mcp',
+    title: 'MCP servers',
+    icon: 'plug',
+    what: 'Extra tools from outside Claude Code, such as a database, a browser or an issue tracker, each served by a process Claude Code talks to.',
+    where: ['<project>/.mcp.json (shared with the team)', '~/.claude.json (user scope; Hippo only checks it exists)'],
+    when: 'Servers start with the session. Tool schemas load on demand through tool search, not all at launch.',
+    who: 'claudeCode',
+    whoNote: 'You configure them. Claude Code starts them and Claude calls the tools.',
+  },
+  {
+    id: 'workflows',
+    title: 'Workflows',
+    icon: 'flow',
+    what: 'A script that runs many subagents with agent(), parallel() and pipeline(). The code decides the order; Claude does the steps.',
+    where: ['~/.claude/workflows/<name>.js', '<project>/.claude/workflows/<name>.js'],
+    when: 'Only when you run it.',
+    who: 'you',
+    whoNote: 'Your code controls the flow.',
+  },
+];
+
+export const EXPLAINERS: Explainer[] = [
+  {
+    title: 'Skills vs subagents vs commands',
+    points: [
+      'A skill is instructions Claude follows in this conversation. It shares your context.',
+      'A subagent is a separate worker with its own context. It gets the task, does it and reports back.',
+      'A command is the old single-file skill. It only runs when you type /name.',
+      'They combine both ways: a subagent can preload skills (skills: in its frontmatter), and a skill can fork into a subagent (context: fork).',
+      'A skill that names another skill is just text Claude reads and follows, not a formal call.',
+    ],
+    link: null,
+  },
+  {
+    title: 'What loads when',
+    points: [
+      'Always: ~/.claude/CLAUDE.md, rules without paths:, settings, every skill description, the active output style.',
+      'Per project: the CLAUDE.md chain for the folder you start in, its rules, the first 200 lines of its memory index, its .mcp.json.',
+      'On demand: skill bodies, subagents, rules with paths:, memory topic files, MCP tool schemas.',
+      'On events: hooks.',
+    ],
+    link: { label: 'See it for this Mac in the Layers view', to: '/map?view=layers' },
+  },
+  {
+    title: 'Orchestration, in increasing control',
+    points: [
+      'One session: you and Claude, turn by turn.',
+      'Subagents: Claude hands a task to a worker and carries on. Claude decides when.',
+      'Workflows: your script decides which subagents run, in what order, and which run in parallel.',
+      'Agent teams (experimental): several full sessions share one task list and divide the work.',
+    ],
+    link: null,
+  },
+];
+
+export const mapLink = (id: string): string => `/map?select=${encodeURIComponent(id)}`;
+
+const everyFile = (inv: Inventory): ConfigFile[] => [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files)];
+
+const claudeFiles = (inv: Inventory): ConfigFile[] => everyFile(inv).filter(f => f.tool === 'claude');
+
+export function hookSettingsPaths(inv: Inventory): string[] {
+  return claudeFiles(inv).filter(f => f.kind === 'settings').map(f => f.path);
+}
+
+const MAX_EXAMPLES = 3;
+
+function fromFiles(inv: Inventory, files: ConfigFile[], label: (f: ConfigFile) => string = f => displayPath(inv.home, f.path)): OnThisMac {
+  return { count: files.length, examples: files.slice(0, MAX_EXAMPLES).map(f => ({ label: label(f), to: mapLink(f.path) })) };
+}
+
+const stem = (f: ConfigFile) => f.name.replace(/\.md$/, '');
+
+export function onThisMac(inv: Inventory, hooks: HookRow[], id: ConceptId): OnThisMac {
+  const claude = claudeFiles(inv);
+  const ofKind = (...kinds: ConfigFile['kind'][]) => claude.filter(f => kinds.includes(f.kind));
+  switch (id) {
+    case 'claudeMd':
+      return fromFiles(inv, ofKind('instructions'));
+    case 'agentsMd':
+      return fromFiles(inv, everyFile(inv).filter(f => f.tool === 'shared' && f.kind === 'instructions'));
+    case 'rules':
+      return fromFiles(inv, ofKind('rule'));
+    case 'settings':
+      return fromFiles(inv, ofKind('settings'));
+    case 'skills':
+      return fromFiles(inv, ofKind('skill'), f => `/${f.name}`);
+    case 'subagents':
+      return fromFiles(inv, ofKind('agent'), f => `@${stem(f)}`);
+    case 'commands':
+      return fromFiles(inv, ofKind('command'), f => `/${stem(f)}`);
+    case 'hooks':
+      return { count: hooks.length, examples: hooks.slice(0, MAX_EXAMPLES).map(h => ({ label: `${h.event}: ${h.command}`, to: editorLink(h.from) })) };
+    case 'memory':
+      return fromFiles(inv, [...ofKind('memoryIndex'), ...ofKind('memory')]);
+    case 'outputStyles':
+      return fromFiles(inv, ofKind('outputStyle'));
+    case 'workflows':
+      return fromFiles(inv, ofKind('workflow'));
+    case 'plugins': {
+      const names = [...new Set(ofKind('skill').map(f => skillOrigin(inv.home, f.path).plugin).filter((p): p is string => p !== null))];
+      return { count: names.length, examples: names.slice(0, MAX_EXAMPLES).map(name => ({ label: name, to: mapLink(`~/.claude/plugins/${name}`) })) };
+    }
+    case 'mcp': {
+      const files = fromFiles(inv, ofKind('mcp'));
+      if (!inv.hasUserMcpConfig) return files;
+      return { count: files.count + 1, examples: [...files.examples, { label: '~/.claude.json (user scope, not read by Hippo)', to: null }].slice(0, MAX_EXAMPLES) };
+    }
+  }
+}

@@ -19,6 +19,11 @@ pub enum Kind {
     MemoryIndex,
     Memory,
     Reference,
+    Agent,
+    Command,
+    OutputStyle,
+    Workflow,
+    Mcp,
 }
 
 pub fn is_profile_dir(name: &str) -> bool {
@@ -53,6 +58,11 @@ pub fn classify(home: &Path, path: &Path) -> Option<(Tool, Kind)> {
             Some("plugins") if n == i + 9 && parts[i + 2] == "cache" && parts[i + 6] == "skills" && name == "SKILL.md" => {
                 return Some((Tool::Claude, Kind::Skill))
             }
+            Some("agents") if n == i + 3 && name.ends_with(".md") => return Some((Tool::Claude, Kind::Agent)),
+            Some("commands") if n > i + 2 && name.ends_with(".md") => return Some((Tool::Claude, Kind::Command)),
+            Some("output-styles") if n == i + 3 && name.ends_with(".md") => return Some((Tool::Claude, Kind::OutputStyle)),
+            Some("workflows") if n == i + 3 && name.ends_with(".js") => return Some((Tool::Claude, Kind::Workflow)),
+            Some(".mcp.json") => return None,
             _ => {}
         }
     }
@@ -69,6 +79,7 @@ pub fn classify(home: &Path, path: &Path) -> Option<(Tool, Kind)> {
         "CLAUDE.md" | "CLAUDE.local.md" => Some((Tool::Claude, Kind::Instructions)),
         "AGENTS.md" => Some((Tool::Shared, Kind::Instructions)),
         ".cursorrules" => Some((Tool::Cursor, Kind::Instructions)),
+        ".mcp.json" => Some((Tool::Claude, Kind::Mcp)),
         _ if name.ends_with(".md") && parts.windows(2).any(|w| w == ["docs", "claude"]) => Some((Tool::Claude, Kind::Reference)),
         _ => None,
     }
@@ -142,6 +153,30 @@ mod tests {
         assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/SKILL.md"), None);
         assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/notes.md"), None);
         assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/SKILL.md"), None);
+    }
+
+    #[test]
+    fn agents_commands_output_styles_and_workflows() {
+        assert_eq!(class("/Users/someone/.claude/agents/reviewer.md"), Some((Tool::Claude, Kind::Agent)));
+        assert_eq!(class("/Users/someone/code/app/.claude/agents/reviewer.md"), Some((Tool::Claude, Kind::Agent)));
+        assert_eq!(class("/Users/someone/.claude/commands/standup.md"), Some((Tool::Claude, Kind::Command)));
+        assert_eq!(class("/Users/someone/code/app/.claude/commands/git/sync.md"), Some((Tool::Claude, Kind::Command)));
+        assert_eq!(class("/Users/someone/.claude/output-styles/terse.md"), Some((Tool::Claude, Kind::OutputStyle)));
+        assert_eq!(class("/Users/someone/code/app/.claude/workflows/review.js"), Some((Tool::Claude, Kind::Workflow)));
+        assert_eq!(class("/Users/someone/.claude/workflows/nightly.js"), Some((Tool::Claude, Kind::Workflow)));
+        assert_eq!(class("/Users/someone/.claude/agents/nested/reviewer.md"), None);
+        assert_eq!(class("/Users/someone/.claude/agents/notes.txt"), None);
+        assert_eq!(class("/Users/someone/.claude/workflows/README.md"), None);
+        assert_eq!(class("/Users/someone/.claude/output-styles/deep/terse.md"), None);
+    }
+
+    #[test]
+    fn mcp_is_only_a_project_dot_mcp_json() {
+        assert_eq!(class("/Users/someone/code/app/.mcp.json"), Some((Tool::Claude, Kind::Mcp)));
+        assert_eq!(class("/Users/someone/.mcp.json"), Some((Tool::Claude, Kind::Mcp)));
+        assert_eq!(class("/Users/someone/.claude.json"), None);
+        assert_eq!(class("/Users/someone/code/app/.claude/.mcp.json"), None);
+        assert_eq!(class("/Users/someone/code/app/mcp.json"), None);
     }
 
     #[test]

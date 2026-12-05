@@ -73,7 +73,7 @@ function project(root: string, files: ConfigFile[], over: Partial<Project> = {})
 }
 
 function inventory(over: Partial<Inventory> = {}): Inventory {
-  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], ...over };
+  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, ...over };
 }
 
 const skillRef = (path: string) => ({ label: path.split('/').slice(-2)[0], path, kind: 'skill' as const });

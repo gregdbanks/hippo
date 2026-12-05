@@ -80,6 +80,9 @@ write(`${pluginRoot}/skills/story-writer/SKILL.md`, '---\nname: story-writer\nde
 write(`${pluginRoot}/skills/visual-diff/SKILL.md`, '---\nname: visual-diff\ndescription: Use to compare screenshots of a component before and after a change and report what moved.\n---\n\n# Visual diff\n\n- Same viewport, same data, same theme.\n');
 write('.claude/plugins/installed_plugins.json', JSON.stringify({ version: 2, plugins: { 'storybook@northwind-tools': [{ scope: 'user', installPath: path.join(realRoot, pluginRoot), version: '1.4.0' }] } }, null, 2) + '\n');
 
+write('.claude/agents/pr-reviewer.md', '---\nname: pr-reviewer\ndescription: Reviews a Northwind pull request for correctness and test coverage. Use after the diff is ready.\ntools: Read, Grep, Glob, Bash\nskills:\n  - writing-prs\n---\n\nYou review pull requests for the Northwind team.\n\n1. Read the full diff.\n2. Check every route has an integration test.\n3. Report findings as a short list, worst first.\n');
+write('.claude/commands/standup.md', 'Write my standup for today from the commits of the last 24 hours: what shipped, what is in progress, what is blocked. Three short lines, no preamble.\n');
+
 write('.cursor/rules/ask-before-committing.mdc', '---\ndescription: Ask before any git commit\nalwaysApply: true\n---\n\nNever commit or push without asking first.\n');
 
 write('code/CLAUDE.md', `# Northwind code
@@ -120,6 +123,7 @@ for (const name of sections) {
 write('code/storefront/CLAUDE.md', storefront);
 link('code/storefront/AGENTS.md', 'CLAUDE.md');
 write('code/storefront/docs/claude/architecture.md', '# Storefront architecture\n\nOrders flow from the cart to the checkout service, then to the order API.\n');
+write('code/storefront/.mcp.json', JSON.stringify({ mcpServers: { 'northwind-db': { command: 'npx', args: ['-y', '@northwind/mcp-postgres'], env: { DATABASE_URL: '${STOREFRONT_DATABASE_URL}' } }, playwright: { command: 'npx', args: ['@playwright/mcp@latest'] } } }, null, 2) + '\n');
 write('code/storefront/.claude/rules/forms.md', '---\ndescription: Form conventions\npaths:\n  - "src/forms/**/*.tsx"\n---\n\n- Every input has a label.\n- Show errors under the field, not in a toast.\n');
 write('code/storefront/.claude/rules/style.md', '# Code style\n\n- Few comments. Explain why, never what.\n- Prefer a clear name over a comment.\n');
 write('code/storefront/.claude/skills/checkout-flow/SKILL.md', '---\nname: checkout-flow\ndescription: Use when changing any checkout step. Covers the order of steps, what each one validates and the tests to run.\n---\n\n# Checkout flow\n\n1. Cart, address, payment, review, done. Never reorder.\n2. Run the checkout e2e suite with /browser-testing.\n');

@@ -19,6 +19,11 @@ export const KIND_LABEL: Record<Kind, string> = {
   memoryIndex: 'Memory index',
   memory: 'Memory',
   reference: 'Reference doc',
+  agent: 'Subagent',
+  command: 'Command',
+  outputStyle: 'Output style',
+  workflow: 'Workflow',
+  mcp: 'MCP servers',
 };
 
 export const TOOL_LABEL: Record<Tool, string> = {

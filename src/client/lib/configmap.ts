@@ -5,7 +5,8 @@ export type IconName =
   | 'home' | 'gear' | 'cursor' | 'briefcase' | 'code' | 'branch' | 'brain' | 'archive' | 'zap' | 'cloud' | 'puzzle'
   | 'list' | 'book' | 'folder' | 'file' | 'scroll' | 'bookmark' | 'sliders' | 'chevron' | 'link'
   | 'rocket' | 'flask' | 'palette' | 'blocks' | 'message' | 'cog' | 'box'
-  | 'tree' | 'radial' | 'layers' | 'constellation';
+  | 'tree' | 'radial' | 'layers' | 'constellation'
+  | 'bot' | 'terminal' | 'plug' | 'flow';
 
 export interface Category {
   id: string;
@@ -246,6 +247,10 @@ const FOLDER_BLURB: Record<string, string> = {
   puzzle: 'Installed plugins. Their skills behave like your own.',
   list: 'Rules: focused instruction files.',
   book: 'Reference docs that config files point to.',
+  bot: 'Subagents: separate workers Claude hands tasks to.',
+  terminal: 'Legacy slash commands. Skills replace these.',
+  palette: 'Output styles: ways Claude can respond. Settings picks the active one.',
+  flow: 'Workflows: scripts that run subagents.',
   briefcase: 'A folder holding several projects.',
   code: 'A project. Its config loads when you start a session inside it.',
   branch: 'A git worktree. Its config files are copies of the main repo.',
@@ -272,6 +277,10 @@ function folderIcon(ctx: IconContext): IconName {
   if (ctx.name === 'synced') return 'cloud';
   if (ctx.name === 'plugins' || ctx.parent === 'plugins') return 'puzzle';
   if (ctx.name === 'rules') return 'list';
+  if (ctx.name === 'agents') return 'bot';
+  if (ctx.name === 'commands') return 'terminal';
+  if (ctx.name === 'output-styles') return 'palette';
+  if (ctx.name === 'workflows') return 'flow';
   if (ctx.name === 'docs' || ctx.parent === 'docs' || ctx.name === 'hooks') return 'book';
   if (ctx.name === 'memory') return 'brain';
   if (ctx.project?.worktreeOf) return 'branch';
@@ -389,6 +398,11 @@ export const KIND_WHAT: Record<Kind, string> = {
   memoryIndex: 'Table of contents for saved memories, one line each.',
   memory: 'One saved lesson, preference or fact from past sessions.',
   reference: 'Longer notes a config file points to instead of holding them.',
+  agent: 'A subagent: a separate worker with its own context that Claude hands a task to and gets a report back from.',
+  command: 'A legacy slash command. One Markdown prompt that runs when you type /name. Skills replace these.',
+  outputStyle: 'Changes how Claude responds. Only the style picked in settings is active.',
+  workflow: 'A script that runs several subagents in sequence or in parallel. Your code decides the order.',
+  mcp: 'MCP servers for this project: extra tools Claude Code starts and Claude can call.',
 };
 
 export const KIND_ICON: Record<Kind, IconName> = {
@@ -399,6 +413,11 @@ export const KIND_ICON: Record<Kind, IconName> = {
   memoryIndex: 'bookmark',
   memory: 'brain',
   reference: 'book',
+  agent: 'bot',
+  command: 'terminal',
+  outputStyle: 'palette',
+  workflow: 'flow',
+  mcp: 'plug',
 };
 
 export type MapView = 'tree' | 'radial' | 'layers' | 'constellation';
@@ -414,7 +433,7 @@ const VIEW_KEY = 'hippo-map-view';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
-const isMapView = (v: string | null): v is MapView => MAP_VIEWS.some(m => m.id === v);
+export const isMapView = (v: string | null): v is MapView => MAP_VIEWS.some(m => m.id === v);
 
 export function readMapView(storage: StorageLike = localStorage): MapView {
   try {

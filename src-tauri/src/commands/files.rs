@@ -64,7 +64,7 @@ pub fn write_config(home: &Path, path: &Path, content: &str, expected_modified: 
             return Err(format!("{}: This file changed on disk since you opened it. Reload to see the latest, then make your edit again.", CONFLICT));
         }
     }
-    if classify(home, path).map(|(_, k)| k) == Some(Kind::Settings) {
+    if matches!(classify(home, path).map(|(_, k)| k), Some(Kind::Settings) | Some(Kind::Mcp)) {
         serde_json::from_str::<serde_json::Value>(content).map_err(|e| format!("Not valid JSON ({}). Nothing was saved.", e))?;
     }
     atomic_write(&target, content)?;

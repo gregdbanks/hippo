@@ -1,5 +1,17 @@
 export type Tool = 'claude' | 'cursor' | 'shared';
-export type Kind = 'instructions' | 'rule' | 'skill' | 'settings' | 'memoryIndex' | 'memory' | 'reference';
+export type Kind =
+  | 'instructions'
+  | 'rule'
+  | 'skill'
+  | 'settings'
+  | 'memoryIndex'
+  | 'memory'
+  | 'reference'
+  | 'agent'
+  | 'command'
+  | 'outputStyle'
+  | 'workflow'
+  | 'mcp';
 export type Loading =
   | 'always'
   | 'scoped'
@@ -127,6 +139,7 @@ export interface Inventory {
   cursorGlobal: ConfigFile[];
   projects: Project[];
   profiles: Profile[];
+  hasUserMcpConfig: boolean;
 }
 
 export interface FolderOverride {

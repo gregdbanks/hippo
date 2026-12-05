@@ -139,6 +139,7 @@ pub struct Inventory {
     pub cursor_global: Vec<ConfigFile>,
     pub projects: Vec<Project>,
     pub profiles: Vec<Profile>,
+    pub has_user_mcp_config: bool,
 }
 
 const SCAN_DEPTH: usize = 3;
@@ -204,6 +205,7 @@ pub fn build(home: &Path) -> Inventory {
         cursor_global,
         projects,
         profiles,
+        has_user_mcp_config: home.join(".claude.json").is_file(),
     }
 }
 
@@ -350,11 +352,22 @@ fn plugin_skill_files(dot: &Path) -> Vec<PathBuf> {
     installs.into_iter().flat_map(|p| skill_files(&Path::new(p).join("skills"))).collect()
 }
 
+fn extension_files(dot: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for dir in ["agents", "output-styles"] {
+        paths.extend(list_dir(&dot.join(dir)).into_iter().filter(|p| p.is_file() && ends_with_any(p, &[".md"])));
+    }
+    paths.extend(files_under(&dot.join("commands"), &|p| ends_with_any(p, &[".md"])));
+    paths.extend(list_dir(&dot.join("workflows")).into_iter().filter(|p| p.is_file() && ends_with_any(p, &[".js"])));
+    paths
+}
+
 fn global_claude_files(home: &Path) -> Vec<ConfigFile> {
     let dot = home.join(".claude");
     let mut paths = vec![dot.join("CLAUDE.md"), dot.join("settings.json"), dot.join("settings.local.json")];
     paths.extend(files_under(&dot.join("rules"), &|p| ends_with_any(p, &[".md"])));
     paths.extend(skill_files(&dot.join("skills")));
+    paths.extend(extension_files(&dot));
     paths.extend(synced_skill_files(&dot.join("skills/synced")));
     paths.extend(plugin_skill_files(&dot));
     to_config_files(home, paths)
@@ -388,6 +401,8 @@ fn project_files(home: &Path, root: &Path, slug: Option<&str>, exists: bool) -> 
             paths.push(claude.join("settings.local.json"));
             paths.extend(files_under(&claude.join("rules"), &|p| ends_with_any(p, &[".md"])));
             paths.extend(skill_files(&claude.join("skills")));
+            paths.extend(extension_files(&claude));
+            paths.push(root.join(".mcp.json"));
             let cursor = root.join(".cursor");
             paths.extend(files_under(&cursor.join("rules"), &|p| ends_with_any(p, &[".mdc", ".md"])));
             paths.extend(skill_files(&cursor.join("skills")));
@@ -567,6 +582,16 @@ fn config_file(home: &Path, path: &Path) -> Option<ConfigFile> {
             }
             (Loading::Config, "Settings and permissions. Not loaded as context.")
         }
+        (_, Kind::Mcp) => {
+            if serde_json::from_str::<serde_json::Value>(&content).is_err() {
+                issues.push("Not valid JSON, so these MCP servers are being ignored.".to_string());
+            }
+            (Loading::Config, "MCP servers for this project. Read as config; tool schemas load when Claude searches for a tool.")
+        }
+        (_, Kind::Agent) => (Loading::OnDemand, "A subagent. Claude picks it from its description, or you @-mention it. It runs with its own context."),
+        (_, Kind::Command) => (Loading::OnDemand, "Legacy slash command. Runs when you type /name. A skill with the same name wins."),
+        (_, Kind::OutputStyle) => (Loading::Config, "Changes how Claude responds. Only the style picked in settings is used, read at startup."),
+        (_, Kind::Workflow) => (Loading::OnDemand, "A script that runs subagents. Only runs when you start it."),
         (_, Kind::MemoryIndex) => {
             budgets.push(budget::memory_index_lines(lines));
             budgets.push(budget::memory_index_bytes(content.len()));
@@ -1102,6 +1127,39 @@ mod tests {
         assert!(!moved.exists);
         assert_eq!(moved.name, "old-place (folder moved or deleted)");
         assert_eq!(moved.files.len(), 1);
+    }
+
+    #[test]
+    fn finds_agents_commands_output_styles_workflows_and_mcp() {
+        let h = Home::new();
+        h.write(".claude/agents/reviewer.md", "---\nname: reviewer\ndescription: Reviews a diff\n---\nlook\n");
+        h.write(".claude/commands/standup.md", "Write my standup\n");
+        h.write(".claude/output-styles/terse.md", "---\nname: Terse\ndescription: Short answers\n---\nbe short\n");
+        h.write(".claude/workflows/nightly.js", "export default async () => {}\n");
+        h.write(".claude.json", "{\"mcpServers\":{}}\n");
+        h.write("app/CLAUDE.md", "# app\n");
+        h.write("app/.claude/agents/tester.md", "---\nname: tester\ndescription: Runs tests\n---\nrun\n");
+        h.write("app/.mcp.json", "{\"mcpServers\":{\"db\":{\"command\":\"npx\"}}}\n");
+        h.write("app/.claude/commands/git/sync.md", "Sync\n");
+        let inv = h.inv();
+
+        let kind = |name: &str| file(&inv.claude_global, name).kind;
+        assert_eq!(kind("reviewer.md"), Kind::Agent);
+        assert_eq!(file(&inv.claude_global, "reviewer.md").loading, Loading::OnDemand);
+        assert_eq!(kind("standup.md"), Kind::Command);
+        assert_eq!(kind("terse.md"), Kind::OutputStyle);
+        assert_eq!(file(&inv.claude_global, "terse.md").loading, Loading::Config);
+        assert_eq!(kind("nightly.js"), Kind::Workflow);
+        assert!(inv.has_user_mcp_config);
+        assert!(!inv.claude_global.iter().any(|f| f.name == ".claude.json"));
+
+        let p = h.project("app");
+        assert_eq!(file(&p.files, "tester.md").kind, Kind::Agent);
+        assert_eq!(file(&p.files, "sync.md").kind, Kind::Command);
+        let mcp = file(&p.files, ".mcp.json");
+        assert_eq!(mcp.kind, Kind::Mcp);
+        assert_eq!(mcp.loading, Loading::Config);
+        assert!(mcp.issues.is_empty());
     }
 
     #[test]

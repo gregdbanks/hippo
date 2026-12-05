@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { TourViewer } from '../components/TourViewer';
 import { loadTours } from '../tours';
 
@@ -70,12 +70,8 @@ export default function HelpPage() {
         <li><strong>Global rules:</strong> Cursor keeps these in Settings &gt; Rules, so paste <code>~/.claude/CLAUDE.md</code> there once.</li>
       </ul>
 
-      <h2>Skills vs config</h2>
-      <ul className="help-list">
-        <li>Hard rules that must always apply stay in CLAUDE.md, as one line that names the skill with the details.</li>
-        <li>Long step-by-step procedures become skills. Only their name and description load every session.</li>
-        <li>Reference material goes in <code>docs/claude/</code>, with a pointer in CLAUDE.md saying when to read it.</li>
-      </ul>
+      <h2>File types</h2>
+      <p className="muted small">What each kind of file is, when it loads and who decides: see <Link to="/concepts">Concepts</Link>.</p>
 
       <h2>Alerts</h2>
       <p className="muted small">Hippo checks every 5 minutes while it runs. You get a notification when a file gets worse (close to a limit, over it, or a new problem) or a project falls out of sync with Cursor, and at most one daily summary after 9am while something still needs attention.</p>

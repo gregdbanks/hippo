@@ -96,6 +96,7 @@ const inv: Inventory = {
   cursorGlobal: [],
   projects: [shop, gone, code],
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
+  hasUserMcpConfig: false,
 };
 
 const bands = assignBands(inv, shop.root, 'claude', []);
@@ -262,5 +263,33 @@ describe('arrowPath', () => {
     const a = { x: 0, y: 0, w: 100, h: 20 };
     const b = { x: 4, y: 120, w: 100, h: 20 };
     expect(arrowPath(a, b)).toBe('M0,10 C-38,10 -34,130 4,130');
+  });
+});
+
+describe('assignBands with agents, commands, workflows, output styles and MCP', () => {
+  const agent = file(`${home}/.claude/agents/reviewer.md`, { kind: 'agent', loading: 'onDemand', tokens: 20 });
+  const command = file(`${home}/code/shop/.claude/commands/standup.md`, { kind: 'command', loading: 'onDemand', tokens: 8 });
+  const workflow = file(`${home}/.claude/workflows/nightly.js`, { kind: 'workflow', loading: 'onDemand', tokens: 50 });
+  const style = file(`${home}/.claude/output-styles/terse.md`, { kind: 'outputStyle', loading: 'config', tokens: 9 });
+  const mcp = file(`${home}/code/shop/.mcp.json`, { kind: 'mcp', loading: 'config', tokens: 30 });
+  const shopExt = project(`${home}/code/shop`, [shopMd, command, mcp], { claudeSession: { tokens: 300, items: [{ path: globalMd.path, label: '~/.claude/CLAUDE.md', tokens: 100 }, { path: shopMd.path, label: '~/code/shop/CLAUDE.md', tokens: 200 }] } });
+  const ext: Inventory = { ...inv, claudeGlobal: [globalMd, agent, workflow, style], projects: [shopExt] };
+  const extBands = assignBands(ext, shopExt.root, 'claude', []);
+  const titles = (id: string) => extBands.find(b => b.id === id)?.groups.map(g => [g.title, g.items.map(i => i.name)]);
+
+  it('puts output styles and MCP servers in Always as config', () => {
+    expect(titles('always')).toEqual([
+      ['Instructions', ['CLAUDE.md']],
+      ['Output styles (the active one is read at startup)', ['terse.md']],
+      ['MCP servers (read as config)', ['.mcp.json']],
+    ]);
+  });
+
+  it('puts subagents, commands and workflows in On demand', () => {
+    expect(titles('demand')).toEqual([
+      ['Subagents', ['reviewer.md']],
+      ['Slash commands', ['standup.md']],
+      ['Workflows', ['nightly.js']],
+    ]);
   });
 });

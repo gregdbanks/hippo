@@ -22,6 +22,7 @@ import {
   customLabels,
   folderIds,
   indexTree,
+  isMapView,
   matchesSource,
   readMapView,
   skillInfos,
@@ -108,6 +109,8 @@ function loadOverrides(set: (o: MapOverrides) => void): () => void {
   invoke<MapOverrides>('get_map_overrides').then(o => { if (live) set(o); }).catch(() => undefined);
   return () => { live = false; };
 }
+
+const viewFromUrl = (wanted: string | null): MapView => (isMapView(wanted) ? wanted : readMapView());
 
 function selectFromUrl(id: string | null, set: (id: string) => void): () => void {
   if (id) set(id);
@@ -514,7 +517,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
 export default function MapPage() {
   const { data, loading, error } = useInventory();
   const [params] = useSearchParams();
-  const [view, setView] = useState<MapView>(() => readMapView());
+  const [view, setView] = useState<MapView>(() => viewFromUrl(params.get('view')));
   const [overrides, setOverrides] = useState<MapOverrides>(NO_OVERRIDES);
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(ALL);
