@@ -16,10 +16,6 @@
           {
             "selector": "h2:has-text('Needs attention')",
             "label": "Files to fix, worst first"
-          },
-          {
-            "selector": "h2:has-text('Out of sync with Cursor')",
-            "label": "Projects Cursor can't fully see"
           }
         ]
       },
@@ -58,20 +54,20 @@
         ]
       },
       {
-        "title": "Skills",
-        "text": "Skills are step by step procedures, grouped by what they are for. Only their short description loads every session; the rest loads when the task fits.",
+        "title": "Map",
+        "text": "Every config file and skill in one place, with four views. Pick a folder to see what loads when you start there, or pick a file to see what it points to.",
         "route": "/map",
+        "capture": "/map?select=~/code/storefront",
         "hotspots": [
           {
             "selector": ".tree-row.selected",
-            "label": "One skill and what it calls"
+            "label": "The folder you start in"
           },
           {
-            "selector": ".map-detail .detail-section:has(h3:has-text('Called by'))",
-            "label": "Which skills and configs point to it"
+            "selector": ".map-total",
+            "label": "Everything that loads before you type"
           }
-        ],
-        "capture": "/map?select=skills/verify/{home}/.claude/skills/browser-testing/SKILL.md"
+        ]
       },
       {
         "title": "Search everything",
@@ -98,20 +94,125 @@
             "label": "Click to jump to that line"
           }
         ]
-      },
+      }
+    ]
+  },
+  {
+    "id": "map-views",
+    "title": "Find your way around the Map",
+    "summary": "Four views of the same files, and how to read the detail panel.",
+    "steps": [
       {
-        "title": "Map",
-        "text": "Every config file in one tree. Pick the folder you start a session in to see exactly what loads, from your global folder down to the project.",
+        "title": "Tree is where you start",
+        "text": "The Tree lists every config file folder by folder, then every skill by category, then the tools skills run. Pick anything and the panel on the right explains it.",
         "route": "/map",
-        "capture": "/map?select=~/code/storefront",
+        "capture": "/map?select=~/.claude",
         "hotspots": [
           {
-            "selector": ".tree-row.selected",
-            "label": "The folder you start in"
+            "selector": ".view-tabs",
+            "label": "Switch views here"
           },
           {
-            "selector": ".map-total",
-            "label": "Everything that loads before you type"
+            "selector": ".tree-row.selected",
+            "label": "Pick a folder, file or skill"
+          },
+          {
+            "selector": ".map-detail",
+            "label": "What it is and what's inside"
+          }
+        ]
+      },
+      {
+        "title": "Radial for the big picture",
+        "text": "Radial draws the same files as a wheel. Switch to the Skills wheel to see which skills call which, as arcs. Scroll to zoom, drag to pan.",
+        "route": "/map?view=radial",
+        "actions": [
+          {
+            "click": ".radial-bar button:has-text('Skills')"
+          },
+          {
+            "wait": 1200
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".radial-bar .view-tabs",
+            "label": "Files wheel or Skills wheel"
+          },
+          {
+            "selector": ".radial-host",
+            "label": "Arcs: one skill calls another"
+          }
+        ]
+      },
+      {
+        "title": "Layers for what loads when",
+        "text": "Layers sorts files into bands: always, per project, on demand, on events, never. Pick a starting folder and the meter shows what's in context before you type.",
+        "route": "/map?view=layers",
+        "capture": "/map?view=layers&select={home}/code/storefront/CLAUDE.md",
+        "hotspots": [
+          {
+            "selector": ".layers-start",
+            "label": "Where you start a session"
+          },
+          {
+            "selector": ".layers-meter",
+            "label": "Tokens loaded before your first message"
+          },
+          {
+            "selector": ".layer-band[data-band='always'] > header",
+            "label": "One band per way of loading"
+          }
+        ]
+      },
+      {
+        "title": "Constellation for connections",
+        "text": "Constellation is a force graph: bigger stars have more links. Turn types on and off with the chips, and Orphans lights up files nothing points to.",
+        "route": "/map?view=constellation",
+        "actions": [
+          {
+            "wait": 1500
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".constellation-chips",
+            "label": "Show or hide a type"
+          },
+          {
+            "selector": ".chip-orphans",
+            "label": "Files with no links"
+          },
+          {
+            "selector": ".constellation-host",
+            "label": "Hover to trace, drag to pin"
+          }
+        ]
+      },
+      {
+        "title": "Read the detail panel",
+        "text": "For a skill, the panel lists the skills it calls, the skills that call it, where it's named, and the scripts it runs. Click any chip to jump there.",
+        "route": "/map",
+        "actions": [
+          {
+            "click": ".tree-row:has-text('/writing-prs')"
+          },
+          {
+            "wait": 300
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".map-detail .detail-section:has(h3:has-text('Calls these skills'))",
+            "label": "Skills this one calls"
+          },
+          {
+            "selector": ".map-detail .detail-section:has(h3:has-text('Called by'))",
+            "label": "Skills that call it"
+          },
+          {
+            "selector": ".map-detail .detail-section:has(h3:has-text('Uses tools'))",
+            "label": "Scripts and data files it runs"
           }
         ]
       }
@@ -120,11 +221,11 @@
   {
     "id": "what-loads",
     "title": "See what loads when you start in a folder",
-    "summary": "Use the map to understand global vs project files.",
+    "summary": "Use the Map tree to understand global vs project files.",
     "steps": [
       {
         "title": "Choose your starting folder",
-        "text": "Claude and Cursor load different files depending on the folder you open. Pick the one you start in.",
+        "text": "Claude and Cursor load different files depending on the folder you open. In the Tree view, pick the one you start in.",
         "route": "/map",
         "capture": "/map?select=~/code/storefront",
         "hotspots": [
@@ -184,6 +285,189 @@
           {
             "selector": ".map-tools",
             "label": "Switch tools"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "before-you-type",
+    "title": "See what loads before you type",
+    "summary": "The Layers view sorts every file by when Claude reads it.",
+    "steps": [
+      {
+        "title": "Pick where you start",
+        "text": "Open the Map and switch to Layers. Choose the folder you start a session in. The meter shows how much of the context window is used before your first message.",
+        "route": "/map?view=layers",
+        "capture": "/map?view=layers&select={home}/code/storefront/CLAUDE.md",
+        "hotspots": [
+          {
+            "selector": ".layers-start",
+            "label": "Start in this folder"
+          },
+          {
+            "selector": ".layers-meter",
+            "label": "Always + project tokens"
+          }
+        ]
+      },
+      {
+        "title": "Always and per project",
+        "text": "Always is your global folder: it loads wherever you start. Per project is everything added for this folder, from parent folders down to its rules and memory.",
+        "route": "/map?view=layers",
+        "capture": "/map?view=layers&select={home}/code/storefront/CLAUDE.md",
+        "actions": [
+          {
+            "click": ".layer-band[data-band='always'] .layer-band-toggle"
+          },
+          {
+            "wait": 200
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".layer-band[data-band='always']",
+            "label": "Loads in every session"
+          },
+          {
+            "selector": ".layer-band[data-band='project']",
+            "label": "Added when you start here"
+          }
+        ]
+      },
+      {
+        "title": "On demand, on events, never",
+        "text": "On demand files wait until the task fits or something points to them. On events are hooks from settings.json. Never is what Hippo found that doesn't load from here.",
+        "route": "/map?view=layers",
+        "capture": "/map?view=layers&select={home}/code/storefront/CLAUDE.md",
+        "actions": [
+          {
+            "click": ".layer-band[data-band='always'] .layer-band-toggle"
+          },
+          {
+            "click": ".layer-band[data-band='project'] .layer-band-toggle"
+          },
+          {
+            "wait": 200
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".layer-band[data-band='never']",
+            "label": "Doesn't load from this folder"
+          },
+          {
+            "selector": ".layer-band[data-band='demand']",
+            "label": "Only when the task matches"
+          },
+          {
+            "selector": ".layer-band[data-band='event']",
+            "label": "Hooks that run on events"
+          }
+        ]
+      },
+      {
+        "title": "Skills and what they call",
+        "text": "Below the bands, every skill sits in its category. Only the short descriptions load up front. Turn on Show calls to draw an arrow from each skill to what it runs.",
+        "route": "/map?view=layers",
+        "actions": [
+          {
+            "click": ".layers-skills-head button:has-text('Show calls')"
+          },
+          {
+            "wait": 500
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".layers-skills-head",
+            "label": "Show or hide the call arrows"
+          },
+          {
+            "selector": ".layer-skill:has-text('/writing-prs')",
+            "label": "Hover a skill to trace its arrows"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "who-made-it",
+    "title": "See who made a skill",
+    "summary": "Source labels show where each skill and rule came from.",
+    "steps": [
+      {
+        "title": "Source badges",
+        "text": "Skills and rules carry a Source badge: the git author who added the file, or a label you set yourself. Hover it for the detail.",
+        "route": "/map",
+        "capture": "/map?select=skills",
+        "hotspots": [
+          {
+            "selector": ".tree-row:has-text('/route-tests') .badge-source",
+            "label": "From git: who added it"
+          },
+          {
+            "selector": ".tree-row:has-text('/story-writer') .badge-source",
+            "label": "A label you set"
+          }
+        ]
+      },
+      {
+        "title": "Filter by source",
+        "text": "The Source chips filter every view. Mine shows your own skills with no other source. Pick a name to see only what that person or team added.",
+        "route": "/map",
+        "capture": "/map?select=skills",
+        "actions": [
+          {
+            "click": ".source-chips button:has-text('Priya Natarajan')"
+          },
+          {
+            "wait": 300
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".source-chips",
+            "label": "One chip per source"
+          },
+          {
+            "selector": ".tree-row:has-text('/route-tests')",
+            "label": "Only matching files stay"
+          }
+        ]
+      },
+      {
+        "title": "Label a skill",
+        "text": "Pick a skill with no git history and type where it came from, like a teammate or a PR. Labels stay on this Mac, never in the repo.",
+        "route": "/map",
+        "actions": [
+          {
+            "click": ".tree-row:has-text('/writing-prs')"
+          },
+          {
+            "wait": 300
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".map-detail .detail-section:has(h3:has-text('Source'))",
+            "label": "Where this skill came from"
+          },
+          {
+            "selector": ".source-editor",
+            "label": "Type a label and press Set"
+          }
+        ]
+      },
+      {
+        "title": "Label a whole folder",
+        "text": "Pick a folder instead to label everything inside it at once, like a plugin cache or a repo a teammate set up.",
+        "route": "/map",
+        "capture": "/map?select=~/.claude",
+        "hotspots": [
+          {
+            "selector": ".map-detail .detail-section:has(h3:has-text('Source'))",
+            "label": "One label for the whole folder"
           }
         ]
       }
@@ -355,12 +639,12 @@
         ],
         "hotspots": [
           {
-            "selector": ".project-section:has-text('~/code/storefront') .badge-warn-count",
-            "label": "Not synced"
-          },
-          {
             "selector": ".project-section:has-text('~/code/storefront') .sync-panel",
             "label": "What's missing"
+          },
+          {
+            "selector": ".project-section:has-text('~/code/storefront') .badge-warn-count",
+            "label": "Not synced"
           }
         ]
       },

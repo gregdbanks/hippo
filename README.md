@@ -11,7 +11,9 @@ The name is short for hippocampus, the part of the brain that stores memories. C
 - **Both:** `AGENTS.md`.
 - **Size gauges** use the limits from each tool's own docs, for example: `CLAUDE.md` under 200 lines, only the first 200 lines of `MEMORY.md` load, Cursor rules held to the same 200 lines.
 - **Every-session total** per project: roughly how many tokens Claude reads before you type anything.
-- **Skills page** with every Claude and Cursor skill, its size, and which configs point to it. Editors show what a file points to and what uses it.
+- **Map** of every config file and skill in four views: Tree (folders, skills by category, detail panel), Radial (wheels with call arcs), Layers (what loads always, per project, on demand, on events or never, for the folder you start in) and Constellation (a graph of what points to what, with orphans highlighted).
+- **Source labels** say who added each skill or rule, from git or a label you set. **Uses tools** lists the scripts and data files a skill runs, and flags any that are missing.
+- **Concepts page** with one card per file type (CLAUDE.md, rules, skills, subagents, commands, hooks, memory, output styles, plugins, MCP servers, workflows): what it is, where it lives, when it loads, who decides, and what you have.
 - **Cursor follows Claude:** one click links a project's `AGENTS.md` to its `CLAUDE.md`, and mirrors `.claude/rules` into `.cursor/rules` (`.mdc`). Mirrored files are marked, so Hippo never touches Cursor rules you wrote yourself.
 - **Alerts:** a macOS notification when a file crosses a limit or a project falls out of sync with Cursor, plus at most one daily summary while something needs attention. The menu bar icon shows the count.
 - **Reference docs** in any `docs/claude/` folder show up and can be edited, so big CLAUDE.md files can point to them instead of holding everything.
@@ -28,7 +30,15 @@ The screenshots below use a made-up company, Northwind, so they show nothing rea
 
 **See what loads before you type.** Pick the folder you start a session in. Hippo shows every file Claude (or Cursor) reads, from your global folder down to the project, and roughly how many tokens that costs.
 
-![Where things live, showing what loads for one project](src/client/tours/img/what-loads-4.jpg)
+![Map tree, showing what loads for one project](src/client/tours/img/what-loads-4.jpg)
+
+**Sort files by when they load.** The Layers view puts every file in a band: always, per project, on demand, on events or never.
+
+![Layers view with the always and per project bands](src/client/tours/img/before-you-type-2.jpg)
+
+**See who made a skill and what it runs.** The detail panel lists the skills it calls, what calls it, where it's named and the scripts it uses, with a Source badge for who added it.
+
+![Map detail panel for one skill](src/client/tours/img/map-views-5.jpg)
 
 **Trim a file that's too long.** Find the section that only matters for some files, move it into a rule with `paths:`, and the gauge goes green.
 

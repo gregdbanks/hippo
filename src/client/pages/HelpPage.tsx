@@ -39,6 +39,15 @@ export default function HelpPage() {
 
       <h2>Reference</h2>
 
+      <h2>The Map's four views</h2>
+      <ul className="help-list">
+        <li><strong><Link to="/map?view=tree">Tree</Link>:</strong> every file folder by folder, then skills by category, then the scripts and data files skills run. Pick anything for the detail panel: what it is, when it loads, its size, what it calls and what points to it.</li>
+        <li><strong><Link to="/map?view=radial">Radial</Link>:</strong> the same files as a wheel. The Skills wheel draws an arc from each skill to the skills and tools it calls.</li>
+        <li><strong><Link to="/map?view=layers">Layers</Link>:</strong> files sorted by when they load (always, per project, on demand, on events, never) for the folder you start in, with a meter for what's in context before you type.</li>
+        <li><strong><Link to="/map?view=constellation">Constellation</Link>:</strong> a graph of skills, tools and instruction files. Bigger stars have more links; Orphans lights up files nothing points to.</li>
+        <li><strong>Source</strong> badges say who added a skill or rule (from git) or a label you set. Folder icons, skill categories and labels are saved on this Mac only, never in the repo.</li>
+      </ul>
+
       <h2>Where files come from</h2>
       <ul className="help-list">
         <li><strong>Global:</strong> <code>~/.claude</code> (CLAUDE.md, settings, rules, skills) and <code>~/.cursor</code> (rules, skills).</li>

@@ -491,6 +491,7 @@ body {
 .banner-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
 
 .help-list { font-size: 0.88rem; line-height: 1.6; }
+.help-list li { color: #c5c8d0; }
 .help-list code { font-size: 0.8rem; }
 
 @media (max-width: 760px) {
