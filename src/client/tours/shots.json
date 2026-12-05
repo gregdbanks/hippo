@@ -140,6 +140,158 @@
       }
     ]
   },
+  "getting-around-6": {
+    "hotspots": [
+      {
+        "label": "Five layers, bottom to top",
+        "x": 38.08,
+        "y": 55.72,
+        "box": [
+          3.85,
+          11.38,
+          68.46,
+          88.68
+        ]
+      },
+      {
+        "label": "Plugins bundle them",
+        "x": 83.17,
+        "y": 55.72,
+        "box": [
+          74.04,
+          11.38,
+          18.27,
+          88.68
+        ]
+      }
+    ]
+  },
+  "file-types-1": {
+    "hotspots": [
+      {
+        "label": "Layer 1: the rules of the house",
+        "x": 38.08,
+        "y": 93.09,
+        "box": [
+          3.85,
+          86.12,
+          68.46,
+          13.94
+        ]
+      },
+      {
+        "label": "Each layer builds on the one below",
+        "x": 38.08,
+        "y": 29.72,
+        "box": [
+          3.85,
+          28.11,
+          68.46,
+          3.22
+        ]
+      },
+      {
+        "label": "Plugins bundle layers together",
+        "x": 83.17,
+        "y": 55.72,
+        "box": [
+          74.04,
+          11.38,
+          18.27,
+          88.68
+        ]
+      }
+    ]
+  },
+  "file-types-2": {
+    "hotspots": [
+      {
+        "label": "One section per layer",
+        "x": 48.08,
+        "y": 4.37,
+        "box": [
+          3.85,
+          2.5,
+          88.46,
+          3.75
+        ]
+      },
+      {
+        "label": "What happens when two files overlap",
+        "x": 48.08,
+        "y": 15.95,
+        "box": [
+          3.85,
+          11.87,
+          88.46,
+          8.15
+        ]
+      }
+    ]
+  },
+  "file-types-3": {
+    "hotspots": [
+      {
+        "label": "Where it lives, when it loads, who decides",
+        "x": 25.53,
+        "y": 64.04,
+        "box": [
+          5.87,
+          40.86,
+          39.33,
+          46.36
+        ]
+      },
+      {
+        "label": "You, Claude, or Claude Code",
+        "x": 21.21,
+        "y": 68.4,
+        "box": [
+          15.26,
+          66.71,
+          11.9,
+          3.38
+        ]
+      },
+      {
+        "label": "Click to jump to a related card",
+        "x": 19.07,
+        "y": 81.73,
+        "box": [
+          15.26,
+          80.19,
+          7.62,
+          3.08
+        ]
+      }
+    ]
+  },
+  "file-types-4": {
+    "hotspots": [
+      {
+        "label": "How many you have",
+        "x": 70.63,
+        "y": 84.87,
+        "box": [
+          50.96,
+          74.74,
+          39.33,
+          20.27
+        ]
+      },
+      {
+        "label": "Opens it in the Map",
+        "x": 69.02,
+        "y": 83.93,
+        "box": [
+          50.96,
+          82.81,
+          36.12,
+          2.25
+        ]
+      }
+    ]
+  },
   "map-views-1": {
     "hotspots": [
       {

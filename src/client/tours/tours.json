@@ -94,6 +94,120 @@
             "label": "Click to jump to that line"
           }
         ]
+      },
+      {
+        "title": "Concepts",
+        "text": "New to Claude Code files? Concepts explains each kind in layers, from settings up to orchestration, and counts how many of each you have on this Mac.",
+        "route": "/concepts",
+        "hotspots": [
+          {
+            "selector": ".stack-layers",
+            "label": "Five layers, bottom to top"
+          },
+          {
+            "selector": ".stack-side",
+            "label": "Plugins bundle them"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "file-types",
+    "title": "Learn the file types",
+    "summary": "Concepts explains each kind of Claude Code file, in layers.",
+    "steps": [
+      {
+        "title": "Start with the stack",
+        "text": "Concepts puts every kind of Claude Code file in a stack. Settings sit at the bottom, then instructions, capabilities, workers and orchestration. Each layer builds on the one below. Click any layer to jump to its cards.",
+        "route": "/concepts",
+        "hotspots": [
+          {
+            "selector": ".stack-layer[data-layer='settings']",
+            "label": "Layer 1: the rules of the house"
+          },
+          {
+            "selector": ".stack-arrow >> nth=0",
+            "label": "Each layer builds on the one below"
+          },
+          {
+            "selector": ".stack-side",
+            "label": "Plugins bundle layers together"
+          }
+        ]
+      },
+      {
+        "title": "Each layer says who wins",
+        "text": "Each layer has its own section. The Who wins strip tells you what happens when two files overlap, like a CLAUDE.md in your project and one in a parent folder. Both load, and the closer one is read last.",
+        "route": "/concepts",
+        "actions": [
+          {
+            "click": ".stack-layer[data-layer='instructions']"
+          },
+          {
+            "wait": 800
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".concept-layer[data-layer='instructions'] > h2",
+            "label": "One section per layer"
+          },
+          {
+            "selector": ".concept-layer[data-layer='instructions'] .layer-wins",
+            "label": "What happens when two files overlap"
+          }
+        ]
+      },
+      {
+        "title": "Read a card",
+        "text": "Every card answers the same questions: Where the file lives, When it loads and Who decides it runs. Uses and Used by link the cards together, so you can see that a skill can hand work to a subagent.",
+        "route": "/concepts",
+        "actions": [
+          {
+            "click": ".stack-layer[data-layer='capabilities']"
+          },
+          {
+            "wait": 800
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".concept-card[data-concept='skills'] .concept-facts",
+            "label": "Where it lives, when it loads, who decides"
+          },
+          {
+            "selector": ".concept-card[data-concept='skills'] .badge",
+            "label": "You, Claude, or Claude Code"
+          },
+          {
+            "selector": ".concept-card[data-concept='skills'] .concept-jump >> nth=0",
+            "label": "Click to jump to a related card"
+          }
+        ]
+      },
+      {
+        "title": "Find yours on this Mac",
+        "text": "On this Mac at the bottom of each card counts how many of that file Hippo found. Click one to open it in the Map, where the panel shows what it points to and what loads with it.",
+        "route": "/concepts",
+        "actions": [
+          {
+            "click": ".stack-layer[data-layer='instructions']"
+          },
+          {
+            "wait": 800
+          }
+        ],
+        "hotspots": [
+          {
+            "selector": ".concept-card[data-concept='rules'] .concept-mac",
+            "label": "How many you have"
+          },
+          {
+            "selector": ".concept-card[data-concept='rules'] .concept-mac a >> nth=0",
+            "label": "Opens it in the Map"
+          }
+        ]
       }
     ]
   },
