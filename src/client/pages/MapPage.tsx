@@ -5,6 +5,7 @@ import { useInventory } from '../hooks/useInventory';
 import { Gauge } from '../components/Gauge';
 import { FOLDER_ICONS, Icon } from '../components/Icons';
 import { NewFileButtons } from '../components/NewFileForm';
+import { ConstellationMap } from '../components/ConstellationMap';
 import { LayersMap } from '../components/LayersMap';
 import { RadialMap } from '../components/RadialMap';
 import { ReferencesPanel } from '../components/ReferencesPanel';
@@ -521,6 +522,7 @@ export default function MapPage() {
   const [selected, setSelected] = useState<string | null>(params.get('select'));
   const [tool, setTool] = useState<ToolName>('claude');
   const [openBands, setOpenBands] = useState<Set<BandId>>(() => new Set<BandId>(['always', 'project', 'event']));
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
 
   const wanted = params.get('select');
   useEffect(() => loadOverrides(setOverrides), []);
@@ -540,6 +542,7 @@ export default function MapPage() {
   const select = (id: string) => {
     setSelected(id);
     setExpanded(new Set([...open, ...(model.ancestors.get(id) ?? [])]));
+    setFolded(new Set([...folded].filter(f => !(model.ancestors.get(id) ?? []).includes(f))));
   };
   const toggle = (id: string) => {
     const next = new Set(open);
@@ -553,8 +556,14 @@ export default function MapPage() {
     else next.add(id);
     setOpenBands(next);
   };
-  const expandAll = () => (activeView === 'layers' ? setOpenBands(new Set(ALL_BANDS)) : setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)])));
-  const collapseAll = () => (activeView === 'layers' ? setOpenBands(new Set()) : setExpanded(new Set()));
+  const toggleFold = (id: string) => {
+    const next = new Set(folded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setFolded(next);
+  };
+  const expandAll = () => (activeView === 'layers' ? setOpenBands(new Set(ALL_BANDS)) : activeView === 'constellation' ? setFolded(new Set()) : setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)])));
+  const collapseAll = () => (activeView === 'layers' ? setOpenBands(new Set()) : activeView === 'constellation' ? setFolded(new Set(model.skills.children.map(c => c.id))) : setExpanded(new Set()));
   const ctx: TreeContext = {
     home: data.home,
     selected,
@@ -596,6 +605,8 @@ export default function MapPage() {
       <div className="map-layout">
         {activeView === 'layers' ? (
           <LayersMap inv={data} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} tool={tool} setTool={setTool} openBands={openBands} toggleBand={toggleBand} />
+        ) : activeView === 'constellation' ? (
+          <ConstellationMap home={data.home} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} folded={folded} toggleFold={toggleFold} />
         ) : activeView === 'radial' ? (
           <RadialMap home={data.home} files={model.files} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
         ) : (

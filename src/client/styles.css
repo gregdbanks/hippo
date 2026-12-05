@@ -754,6 +754,55 @@ body {
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 900px) { .map-radial-panel { height: 70vh; min-height: 420px; } }
 
+.map-constellation-panel { position: relative; display: flex; flex-direction: column; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; height: calc(100vh - 290px); min-height: 480px; overflow: hidden; }
+.constellation-bar { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 0.5rem; border-bottom: 1px solid #222736; }
+.constellation-bar .radial-hint { flex: 1; }
+.constellation-chips { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.constellation-chips .chip-button.off { color: #6b7080; text-decoration: line-through; text-decoration-color: #4a4f5e; }
+.constellation-chips .chip-orphans.active { background: rgba(251, 146, 60, 0.18); outline-color: rgba(251, 146, 60, 0.5); }
+.chip-count { color: #8b8fa3; font-size: 0.68rem; margin-left: 0.1rem; }
+.chip-button.active .chip-count { color: #c5c8d0; }
+.constellation-host { position: relative; flex: 1; min-height: 0; }
+.constellation-svg { display: block; width: 100%; height: 100%; cursor: grab; }
+.constellation-svg:active { cursor: grabbing; }
+.constellation-legend { display: flex; gap: 0.9rem; padding: 0.3rem 0.75rem; border-top: 1px solid #222736; font-size: 0.72rem; color: #8b8fa3; }
+.constellation-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.constellation-legend i { display: inline-block; width: 18px; border-top: 2px solid; }
+.legend-call { border-color: #b07cff; }
+.legend-trigger { border-color: #27ae60; border-top-style: dashed; }
+.legend-tool { border-color: #e3c56d; border-top-style: dotted; }
+.beam-arrow.call path { fill: #b07cff; }
+.beam-arrow.trigger path { fill: #27ae60; }
+.beam-arrow.tool path { fill: #e3c56d; }
+.hull-group { color: #6ea8fe; }
+.hull { fill: currentColor; fill-opacity: 0.06; stroke: currentColor; stroke-opacity: 0.3; stroke-width: 1.2px; stroke-linejoin: round; pointer-events: none; }
+.hull-label { font-size: 13px; font-weight: 700; fill: currentColor; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; paint-order: stroke; stroke: #161b26; stroke-width: 3px; stroke-linejoin: round; }
+.hull-label:hover { text-decoration: underline; }
+.beam { fill: none; stroke-width: 1.3px; stroke-opacity: 0.5; transition: stroke-opacity 0.2s, stroke-width 0.2s; }
+.beam.call { stroke: #b07cff; }
+.beam.trigger { stroke: #27ae60; stroke-dasharray: 4 3; }
+.beam.tool { stroke: #e3c56d; stroke-dasharray: 1.5 3; stroke-linecap: round; }
+.beam.hi { stroke-opacity: 1; stroke-width: 2.2px; }
+.beam.lo { stroke-opacity: 0.06; }
+.beam.hidden, .star.hidden, .hull-group.hidden { display: none; }
+.star { cursor: pointer; color: #6ea8fe; }
+.star > * { transition: opacity 0.2s; }
+.star.lo > * { opacity: 0.15; }
+.star-body { fill: currentColor; stroke: #161b26; stroke-width: 1.5px; }
+.star.tool .star-body, .star.file .star-body, .star.category .star-body { fill: #1f2433; stroke: currentColor; stroke-width: 2px; }
+.star.tool.missing .star-body { stroke-dasharray: 2 2; }
+.star-halo { fill: none; stroke: none; }
+.star.selected .star-halo { fill: rgba(110, 168, 254, 0.16); stroke: #6ea8fe; stroke-width: 1.5px; }
+.star.glow .star-halo { fill: rgba(251, 146, 60, 0.18); stroke: #fb923c; stroke-width: 1.5px; }
+.star-pin { fill: none; stroke: #fff; stroke-opacity: 0.6; stroke-width: 1px; stroke-dasharray: 2 2; display: none; }
+.star.pinned .star-pin { display: block; }
+.star-glyph { color: #d5d8e0; pointer-events: none; }
+.star.file .star-glyph { color: currentColor; }
+.star text { font-size: 11px; fill: #c5c8d0; text-anchor: middle; paint-order: stroke; stroke: #161b26; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.star.category text { font-weight: 600; fill: #fff; }
+.star.selected text { fill: #6ea8fe; font-weight: 600; }
+@media (max-width: 900px) { .map-constellation-panel { height: 70vh; min-height: 420px; } }
+
 .map-layers-panel { display: grid; gap: 0.75rem; min-width: 0; }
 .layers-bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 0.5rem 0.75rem; }
 .layers-start { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.82rem; color: #8b8fa3; }

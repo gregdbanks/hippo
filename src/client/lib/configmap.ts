@@ -407,7 +407,7 @@ export const MAP_VIEWS: { id: MapView; label: string; icon: IconName; ready: boo
   { id: 'tree', label: 'Tree', icon: 'tree', ready: true },
   { id: 'radial', label: 'Radial', icon: 'radial', ready: true },
   { id: 'layers', label: 'Layers', icon: 'layers', ready: true },
-  { id: 'constellation', label: 'Constellation', icon: 'constellation', ready: false },
+  { id: 'constellation', label: 'Constellation', icon: 'constellation', ready: true },
 ];
 
 const VIEW_KEY = 'hippo-map-view';

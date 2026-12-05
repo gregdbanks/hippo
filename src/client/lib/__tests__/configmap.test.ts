@@ -400,7 +400,7 @@ describe('map view preference', () => {
     expect(() => writeMapView(broken, 'tree')).not.toThrow();
   });
 
-  it('has tree, radial and layers ready', () => {
-    expect(MAP_VIEWS.filter(v => v.ready).map(v => v.id)).toEqual(['tree', 'radial', 'layers']);
+  it('has every view ready', () => {
+    expect(MAP_VIEWS.filter(v => v.ready).map(v => v.id)).toEqual(['tree', 'radial', 'layers', 'constellation']);
   });
 });
