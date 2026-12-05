@@ -1060,10 +1060,10 @@ body {
 .chain-branch-label { font-size: 10px; fill: #d5c8ff; font-family: ui-monospace, Menlo, monospace; pointer-events: none; }
 @keyframes chain-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
 @keyframes chain-halo { 0%, 100% { stroke-opacity: 0.8; stroke-width: 1.5px; } 50% { stroke-opacity: 0.15; stroke-width: 5px; } }
-.chain-timeline { background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 0 0.75rem 0.6rem; max-height: 200px; overflow: auto; }
+.chain-timeline { background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 0 0.75rem 0.6rem; }
 .chain-timeline .chain-panel-title { position: sticky; top: 0; z-index: 1; background: #161b26; padding: 0.6rem 0 0.4rem; }
 .chain-events { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
-.chain-event { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 2rem 7.5rem minmax(0, 1fr) auto; gap: 0.6rem; align-items: baseline; width: 100%; padding: 0.22rem 0.4rem; border-radius: 5px; font-size: 0.74rem; color: #c5c8d0; cursor: pointer; }
+.chain-event { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 2rem 7.5rem minmax(0, 1fr); column-gap: 0.6rem; row-gap: 0.05rem; align-items: baseline; width: 100%; padding: 0.22rem 0.4rem; border-radius: 5px; font-size: 0.74rem; color: #c5c8d0; cursor: pointer; }
 .chain-event:not(:disabled):hover, .chain-event.active { background: #1f2433; }
 .chain-event.active { box-shadow: inset 2px 0 0 #6ea8fe; }
 .chain-event:disabled { cursor: default; color: #8b8fa3; }
@@ -1073,8 +1073,8 @@ body {
 .chain-event.kind-step-error .chain-event-kind, .chain-event.kind-step-limit .chain-event-kind { color: #f08b7f; }
 .chain-event.kind-agent-started .chain-event-kind, .chain-event.kind-agent-result .chain-event-kind { color: #b07cff; }
 .chain-event.kind-route .chain-event-kind, .chain-event.kind-next .chain-event-kind, .chain-event.kind-state .chain-event-kind { color: #8b8fa3; }
-.chain-event-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chain-event-lg { color: #6b7187; font-size: 0.68rem; white-space: nowrap; }
+.chain-event-text { overflow-wrap: break-word; }
+.chain-event-lg { grid-column: 3; color: #6b7187; font-size: 0.68rem; }
 .chain-inspector { position: sticky; top: 1rem; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 1rem; font-size: 0.85rem; max-height: calc(100vh - 2rem); overflow: auto; }
 .chain-inspector-head { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; margin-bottom: 0.5rem; }
 .chain-kicker { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: #8b8fa3; font-weight: 600; }
