@@ -3,14 +3,65 @@ import { Link } from 'react-router-dom';
 import { useInventory } from '../hooks/useInventory';
 import { Icon } from '../components/Icons';
 import { loadSettingsTexts, type SettingsText } from '../components/LayersMap';
-import { CONCEPTS, DECIDER_LABEL, EXPLAINERS, hookSettingsPaths, onThisMac, type Concept, type OnThisMac } from '../lib/concepts';
+import { CONCEPTS, DECIDER_LABEL, EXPLAINERS, LAYERS, PACKAGING, conceptsIn, hookSettingsPaths, onThisMac, usedBy, type Concept, type ConceptId, type Layer, type OnThisMac, type Placement } from '../lib/concepts';
 import { hookRows } from '../lib/layers';
+
+const byId = new Map(CONCEPTS.map(c => [c.id, c]));
+
+const layerAnchor = (id: Placement) => `layer-${id}`;
+const conceptAnchor = (id: ConceptId) => `concept-${id}`;
+
+function jumpTo(anchor: string) {
+  document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function ConceptJump({ id }: { id: ConceptId }) {
+  return <button type="button" className="concept-jump" onClick={() => jumpTo(conceptAnchor(id))}>{byId.get(id)?.title}</button>;
+}
+
+function ConceptLinks({ ids }: { ids: ConceptId[] }) {
+  return <>{ids.map((id, i) => <span key={id}>{i > 0 && ', '}<ConceptJump id={id} /></span>)}</>;
+}
+
+function StackLayer({ layer }: { layer: Layer }) {
+  return (
+    <button type="button" className="stack-layer" data-order={layer.order} data-layer={layer.id} onClick={() => jumpTo(layerAnchor(layer.id))}>
+      <span className="stack-num">{layer.order}</span>
+      <span className="stack-text">
+        <strong>{layer.title}</strong>
+        <span className="stack-meaning">{layer.meaning}</span>
+        <span className="stack-members">{conceptsIn(layer.id).map(c => <span key={c.id} className={c.primary ? 'stack-member stack-member-secondary' : 'stack-member'}>{c.title}</span>)}</span>
+      </span>
+    </button>
+  );
+}
+
+function Stack() {
+  const topDown = [...LAYERS].sort((a, b) => b.order - a.order);
+  return (
+    <div className="concept-stack" aria-label="How the concepts stack">
+      <div className="stack-layers">
+        {topDown.map((layer, i) => (
+          <div key={layer.id} className="stack-row">
+            {i > 0 && <div className="stack-arrow"><Icon name="chevron" /><span>builds on</span></div>}
+            <StackLayer layer={layer} />
+          </div>
+        ))}
+      </div>
+      <button type="button" className="stack-side" data-layer={PACKAGING.id} onClick={() => jumpTo(layerAnchor(PACKAGING.id))}>
+        <strong>{PACKAGING.title}</strong>
+        <span className="stack-meaning">{PACKAGING.meaning}</span>
+        <span className="stack-members">{conceptsIn(PACKAGING.id).map(c => <span key={c.id} className="stack-member">{c.title}</span>)}</span>
+      </button>
+    </div>
+  );
+}
 
 function OnThisMacSection({ found }: { found: OnThisMac }) {
   return (
     <div className="concept-mac">
       <h3>On this Mac</h3>
-      {found.count === 0 ? <p className="muted">You don't have one yet.</p> : (
+      {found.note ? <p className="muted">{found.note}</p> : found.count === 0 ? <p className="muted">You don't have one yet.</p> : (
         <>
           <p><b>{found.count}</b> found{found.count > found.examples.length ? `, first ${found.examples.length}` : ''}</p>
           <ul>
@@ -25,8 +76,10 @@ function OnThisMacSection({ found }: { found: OnThisMac }) {
 }
 
 function ConceptCard({ concept, found }: { concept: Concept; found: OnThisMac }) {
+  const users = usedBy(concept.id);
   return (
-    <article className="concept-card" data-concept={concept.id}>
+    <article id={conceptAnchor(concept.id)} className={concept.primary ? 'concept-card concept-secondary' : 'concept-card'} data-concept={concept.id}>
+      {concept.primary && <p className="concept-secondary-label">{concept.secondaryLabel}</p>}
       <h2><Icon name={concept.icon} className={`concept-icon concept-icon-${concept.id}`} />{concept.title}</h2>
       <p className="concept-what">{concept.what}</p>
       <dl className="concept-facts">
@@ -36,9 +89,31 @@ function ConceptCard({ concept, found }: { concept: Concept; found: OnThisMac })
         <dd>{concept.when}</dd>
         <dt>Who</dt>
         <dd><span className={`badge badge-who-${concept.who}`}>{DECIDER_LABEL[concept.who]}</span> {concept.whoNote}</dd>
+        {concept.uses.length > 0 && <><dt>{concept.usesLabel}</dt><dd><ConceptLinks ids={concept.uses} /></dd></>}
+        {users.length > 0 && <><dt>Used by</dt><dd><ConceptLinks ids={users} /></dd></>}
+        {concept.fits && <><dt>Fits</dt><dd>{concept.fits}</dd></>}
       </dl>
       <OnThisMacSection found={found} />
     </article>
+  );
+}
+
+function LayerSection({ id, number, title, meaning, whoWins, cards }: { id: Placement; number: string; title: string; meaning: string; whoWins: string | null; cards: (concept: Concept) => JSX.Element }) {
+  const primaries = conceptsIn(id).filter(c => c.primary === null);
+  return (
+    <section id={layerAnchor(id)} className="concept-layer" data-layer={id}>
+      <h2><span className="layer-num">{number}</span>{title}</h2>
+      <p className="layer-meaning">{meaning}</p>
+      {whoWins && <p className="layer-wins"><b>Who wins</b> {whoWins}</p>}
+      <div className="concept-cards">
+        {primaries.map(p => (
+          <div key={p.id} className="concept-group">
+            {cards(p)}
+            {conceptsIn(id).filter(c => c.primary === p.id).map(cards)}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -53,14 +128,17 @@ export default function ConceptsPage() {
   if (error) return <div className="error-msg">{error}</div>;
   if (!data) return null;
 
+  const card = (c: Concept) => <ConceptCard key={c.id} concept={c} found={onThisMac(data, hooks, c.id)} />;
+
   return (
     <>
       <h1>Concepts</h1>
-      <p className="page-subtitle">Each kind of Claude Code config file: what it is, where it lives, when it loads, who decides, and what you have on this Mac.</p>
+      <p className="page-subtitle">Each kind of Claude Code config, in layers. Each layer builds on the one below it. Click a layer to jump to its cards.</p>
 
-      <div className="concept-cards">
-        {CONCEPTS.map(c => <ConceptCard key={c.id} concept={c} found={onThisMac(data, hooks, c.id)} />)}
-      </div>
+      <Stack />
+
+      {LAYERS.map(l => <LayerSection key={l.id} id={l.id} number={String(l.order)} title={l.title} meaning={l.meaning} whoWins={l.whoWins} cards={card} />)}
+      <LayerSection id={PACKAGING.id} number="+" title={PACKAGING.title} meaning={PACKAGING.meaning} whoWins={null} cards={card} />
 
       <h2>How they fit</h2>
       <div className="explainers">

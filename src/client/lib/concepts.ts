@@ -17,7 +17,26 @@ export type ConceptId =
   | 'outputStyles'
   | 'plugins'
   | 'mcp'
-  | 'workflows';
+  | 'workflows'
+  | 'agentTeams';
+
+export type LayerId = 'settings' | 'instructions' | 'capabilities' | 'workers' | 'orchestration';
+
+export type Placement = LayerId | 'packaging';
+
+export interface Layer {
+  id: LayerId;
+  order: number;
+  title: string;
+  meaning: string;
+  whoWins: string | null;
+}
+
+export interface Packaging {
+  id: 'packaging';
+  title: string;
+  meaning: string;
+}
 
 export type Decider = 'you' | 'claude' | 'claudeCode';
 
@@ -36,6 +55,12 @@ export interface Concept {
   when: string;
   who: Decider;
   whoNote: string;
+  layer: Placement;
+  primary: ConceptId | null;
+  secondaryLabel: string;
+  uses: ConceptId[];
+  usesLabel: string;
+  fits: string | null;
 }
 
 export interface Example {
@@ -46,6 +71,7 @@ export interface Example {
 export interface OnThisMac {
   count: number;
   examples: Example[];
+  note?: string;
 }
 
 export interface Explainer {
@@ -56,36 +82,6 @@ export interface Explainer {
 
 export const CONCEPTS: Concept[] = [
   {
-    id: 'claudeMd',
-    title: 'CLAUDE.md',
-    icon: 'scroll',
-    what: 'Standing instructions Claude reads before doing anything. CLAUDE.local.md is a private, per-machine addition, and @path imports pull in other files, up to 4 hops deep.',
-    where: ['~/.claude/CLAUDE.md', '<project>/CLAUDE.md, or .claude/CLAUDE.md', '<project>/CLAUDE.local.md (not in git)'],
-    when: 'At launch, for the folder you start in and every folder above it. One in a subfolder loads when Claude works on files there.',
-    who: 'you',
-    whoNote: 'You write it. Claude follows it as guidance; nothing enforces it.',
-  },
-  {
-    id: 'agentsMd',
-    title: 'AGENTS.md',
-    icon: 'scroll',
-    what: 'The cross-tool instructions file that Cursor and other agents read. Claude Code reads it only when no CLAUDE.md applies.',
-    where: ['<project>/AGENTS.md'],
-    when: 'At launch, only if there is no CLAUDE.md for that folder.',
-    who: 'you',
-    whoNote: 'You write it. Hippo can make it a link to CLAUDE.md so both tools read one file.',
-  },
-  {
-    id: 'rules',
-    title: 'Rules',
-    icon: 'list',
-    what: 'Smaller instruction files, one topic each, so CLAUDE.md stays short.',
-    where: ['~/.claude/rules/*.md', '<project>/.claude/rules/*.md'],
-    when: 'At launch when there is no paths: frontmatter. With paths:, only when Claude reads or edits a matching file.',
-    who: 'you',
-    whoNote: 'You write them. Guidance, like CLAUDE.md.',
-  },
-  {
     id: 'settings',
     title: 'Settings',
     icon: 'sliders',
@@ -94,36 +90,12 @@ export const CONCEPTS: Concept[] = [
     when: 'At launch. Precedence: managed, then CLI flags, then local, project, user.',
     who: 'claudeCode',
     whoNote: 'Claude Code applies it. A denied permission stays denied whatever the prompt says.',
-  },
-  {
-    id: 'skills',
-    title: 'Skills',
-    icon: 'zap',
-    what: 'A how-to for one kind of task. Only the name and description sit in context; the full body loads when it is used, and Claude follows it in the current conversation.',
-    where: ['~/.claude/skills/<name>/SKILL.md', '<project>/.claude/skills/<name>/SKILL.md', 'skills inside plugins'],
-    when: 'Name and description at launch. The body when Claude matches the description or you type /name.',
-    who: 'claude',
-    whoNote: 'Claude decides when the description fits. You can force it with /name. With context: fork it runs as a subagent instead.',
-  },
-  {
-    id: 'subagents',
-    title: 'Subagents',
-    icon: 'bot',
-    what: 'A separate worker with a fresh context. It gets its own prompt, the task, CLAUDE.md and any preloaded skills, does the work on its own and returns a report. It never sees your conversation.',
-    where: ['~/.claude/agents/<name>.md', '<project>/.claude/agents/<name>.md', 'plugins, plus built-ins: Explore, Plan, general-purpose'],
-    when: 'When Claude picks one by its description for a task, or you @-mention it.',
-    who: 'claude',
-    whoNote: 'You define it in Markdown with frontmatter (name and description required; tools, model, skills, memory, isolation and more optional). Claude decides when to use it.',
-  },
-  {
-    id: 'commands',
-    title: 'Slash commands',
-    icon: 'terminal',
-    what: 'A single Markdown prompt that runs when you type /name. The older form of a skill.',
-    where: ['~/.claude/commands/<name>.md', '<project>/.claude/commands/<name>.md'],
-    when: 'Only when you type /name. If a skill has the same name, the skill wins.',
-    who: 'you',
-    whoNote: 'You run it. New ones should be skills.',
+    layer: 'settings',
+    primary: null,
+    secondaryLabel: '',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: null,
   },
   {
     id: 'hooks',
@@ -134,6 +106,60 @@ export const CONCEPTS: Concept[] = [
     when: 'On the event they are registered for: PreToolUse, PostToolUse, Notification, Stop, SessionStart and others.',
     who: 'claudeCode',
     whoNote: 'Claude Code runs them. Claude cannot skip one.',
+    layer: 'settings',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['settings'],
+    usesLabel: 'Uses',
+    fits: 'Applies to every layer above: a hook fires whether the tool call came from you, a skill, a subagent or a workflow.',
+  },
+  {
+    id: 'claudeMd',
+    title: 'CLAUDE.md',
+    icon: 'scroll',
+    what: 'Standing instructions Claude reads before doing anything. CLAUDE.local.md is a private, per-machine addition, and @path imports pull in other files, up to 4 hops deep.',
+    where: ['~/.claude/CLAUDE.md', '<project>/CLAUDE.md, or .claude/CLAUDE.md', '<project>/CLAUDE.local.md (not in git)'],
+    when: 'At launch, for the folder you start in and every folder above it. One in a subfolder loads when Claude works on files there.',
+    who: 'you',
+    whoNote: 'You write it. Claude follows it as guidance; nothing enforces it.',
+    layer: 'instructions',
+    primary: null,
+    secondaryLabel: '',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: null,
+  },
+  {
+    id: 'agentsMd',
+    title: 'AGENTS.md',
+    icon: 'scroll',
+    what: 'The cross-tool instructions file that Cursor and other agents read. Claude Code reads it only when no CLAUDE.md applies.',
+    where: ['<project>/AGENTS.md'],
+    when: 'At launch, only if there is no CLAUDE.md for that folder.',
+    who: 'you',
+    whoNote: 'You write it. Hippo can make it a link to CLAUDE.md so both tools read one file.',
+    layer: 'instructions',
+    primary: 'claudeMd',
+    secondaryLabel: 'Fallback when there is no CLAUDE.md',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: null,
+  },
+  {
+    id: 'rules',
+    title: 'Rules',
+    icon: 'list',
+    what: 'Smaller instruction files, one topic each, so CLAUDE.md stays short.',
+    where: ['~/.claude/rules/*.md', '<project>/.claude/rules/*.md'],
+    when: 'At launch when there is no paths: frontmatter. With paths:, only when Claude reads or edits a matching file.',
+    who: 'you',
+    whoNote: 'You write them. Guidance, like CLAUDE.md.',
+    layer: 'instructions',
+    primary: null,
+    secondaryLabel: '',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: 'Part of Instructions, next to CLAUDE.md. With paths: frontmatter a rule is scoped to matching files.',
   },
   {
     id: 'memory',
@@ -144,6 +170,12 @@ export const CONCEPTS: Concept[] = [
     when: 'The first 200 lines (25KB) of MEMORY.md at launch. Topic files when Claude decides one is relevant.',
     who: 'claude',
     whoNote: 'Claude writes and reads it. You can edit it, and Hippo keeps the index in step.',
+    layer: 'instructions',
+    primary: null,
+    secondaryLabel: '',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: null,
   },
   {
     id: 'outputStyles',
@@ -154,16 +186,28 @@ export const CONCEPTS: Concept[] = [
     when: 'Read at startup. Only the style selected in settings is active.',
     who: 'you',
     whoNote: 'You pick one in settings.',
+    layer: 'instructions',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['settings'],
+    usesLabel: 'Uses',
+    fits: null,
   },
   {
-    id: 'plugins',
-    title: 'Plugins',
-    icon: 'puzzle',
-    what: 'A bundle you install once: skills, agents, hooks, commands and MCP servers together.',
-    where: ['~/.claude/plugins (installed copies)', 'settings.json: enabledPlugins'],
-    when: 'Each part loads like its standalone kind: skill descriptions at launch, hooks on events, and so on.',
-    who: 'you',
-    whoNote: 'You install and enable them. Their skills then behave like your own.',
+    id: 'skills',
+    title: 'Skills',
+    icon: 'zap',
+    what: 'A how-to for one kind of task. Only the name and description sit in context; the full body loads when it is used, and Claude follows it in the current conversation.',
+    where: ['~/.claude/skills/<name>/SKILL.md', '<project>/.claude/skills/<name>/SKILL.md', 'skills inside plugins'],
+    when: 'Name and description at launch. The body when Claude matches the description or you type /name.',
+    who: 'claude',
+    whoNote: 'Claude decides when the description fits. You can force it with /name. With context: fork it runs as a subagent instead.',
+    layer: 'capabilities',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['subagents'],
+    usesLabel: 'Forks into',
+    fits: null,
   },
   {
     id: 'mcp',
@@ -174,6 +218,44 @@ export const CONCEPTS: Concept[] = [
     when: 'Servers start with the session. Tool schemas load on demand through tool search, not all at launch.',
     who: 'claudeCode',
     whoNote: 'You configure them. Claude Code starts them and Claude calls the tools.',
+    layer: 'capabilities',
+    primary: null,
+    secondaryLabel: '',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: null,
+  },
+  {
+    id: 'commands',
+    title: 'Slash commands',
+    icon: 'terminal',
+    what: 'A single Markdown prompt that runs when you type /name. The older form of a skill.',
+    where: ['~/.claude/commands/<name>.md', '<project>/.claude/commands/<name>.md'],
+    when: 'Only when you type /name. If a skill has the same name, the skill wins.',
+    who: 'you',
+    whoNote: 'You run it. New ones should be skills.',
+    layer: 'capabilities',
+    primary: 'skills',
+    secondaryLabel: 'Older form of Skills',
+    uses: [],
+    usesLabel: 'Uses',
+    fits: null,
+  },
+  {
+    id: 'subagents',
+    title: 'Subagents',
+    icon: 'bot',
+    what: 'A separate worker with a fresh context. It gets its own prompt, the task, CLAUDE.md and any preloaded skills, does the work on its own and returns a report. It never sees your conversation.',
+    where: ['~/.claude/agents/<name>.md', '<project>/.claude/agents/<name>.md', 'plugins, plus built-ins: Explore, Plan, general-purpose'],
+    when: 'When Claude picks one by its description for a task, or you @-mention it.',
+    who: 'claude',
+    whoNote: 'You define it in Markdown with frontmatter (name and description required; tools, model, skills, memory, isolation and more optional). Claude decides when to use it.',
+    layer: 'workers',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['skills', 'mcp', 'claudeMd'],
+    usesLabel: 'Uses',
+    fits: null,
   },
   {
     id: 'workflows',
@@ -184,8 +266,94 @@ export const CONCEPTS: Concept[] = [
     when: 'Only when you run it.',
     who: 'you',
     whoNote: 'Your code controls the flow.',
+    layer: 'orchestration',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['subagents'],
+    usesLabel: 'Runs',
+    fits: null,
+  },
+  {
+    id: 'agentTeams',
+    title: 'Agent teams',
+    icon: 'blocks',
+    what: 'Experimental: several full Claude Code sessions that share one task list and a mailbox, and divide the work between them.',
+    where: ['No file of its own. An env setting, in settings.json env or your shell'],
+    when: 'Only when you ask for a team, and only once the setting is on.',
+    who: 'you',
+    whoNote: 'Off by default. You turn it on and ask for a team; the session you started leads it.',
+    layer: 'orchestration',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['subagents'],
+    usesLabel: 'Runs',
+    fits: null,
+  },
+  {
+    id: 'plugins',
+    title: 'Plugins',
+    icon: 'puzzle',
+    what: 'A bundle you install once: skills, agents, hooks, commands and MCP servers together.',
+    where: ['~/.claude/plugins (installed copies)', 'settings.json: enabledPlugins'],
+    when: 'Each part loads like its standalone kind: skill descriptions at launch, hooks on events, and so on.',
+    who: 'you',
+    whoNote: 'You install and enable them. Their skills then behave like your own.',
+    layer: 'packaging',
+    primary: null,
+    secondaryLabel: '',
+    uses: ['skills', 'subagents', 'hooks', 'mcp', 'commands'],
+    usesLabel: 'Packages',
+    fits: null,
   },
 ];
+
+export const LAYERS: Layer[] = [
+  {
+    id: 'settings',
+    order: 1,
+    title: 'Settings',
+    meaning: "The rules of the house. Claude Code enforces these; Claude can't argue with them.",
+    whoWins: 'managed > CLI flag > local > project > user.',
+  },
+  {
+    id: 'instructions',
+    order: 2,
+    title: 'Instructions',
+    meaning: 'What Claude is told every session.',
+    whoWins: 'CLAUDE.md files from the folder and its parents all load; they add up, closer ones read last. AGENTS.md is read only when there is no CLAUDE.md.',
+  },
+  {
+    id: 'capabilities',
+    order: 3,
+    title: 'Capabilities',
+    meaning: 'What Claude picks up on demand.',
+    whoWins: 'A skill wins over a slash command with the same name.',
+  },
+  {
+    id: 'workers',
+    order: 4,
+    title: 'Workers',
+    meaning: 'Subagents use everything below: their own prompt, CLAUDE.md, preloaded skills and tools.',
+    whoWins: null,
+  },
+  {
+    id: 'orchestration',
+    order: 5,
+    title: 'Orchestration',
+    meaning: 'Runs many subagents: your script sets the order, or a team shares the work.',
+    whoWins: null,
+  },
+];
+
+export const PACKAGING: Packaging = {
+  id: 'packaging',
+  title: 'Packaging',
+  meaning: 'Plugins bundle skills, agents, hooks and MCP servers so they install together.',
+};
+
+export const conceptsIn = (layer: Placement): Concept[] => CONCEPTS.filter(c => c.layer === layer);
+
+export const usedBy = (id: ConceptId): ConceptId[] => CONCEPTS.filter(c => c.uses.includes(id)).map(c => c.id);
 
 export const EXPLAINERS: Explainer[] = [
   {
@@ -208,16 +376,6 @@ export const EXPLAINERS: Explainer[] = [
       'On events: hooks.',
     ],
     link: { label: 'See it for this Mac in the Layers view', to: '/map?view=layers' },
-  },
-  {
-    title: 'Orchestration, in increasing control',
-    points: [
-      'One session: you and Claude, turn by turn.',
-      'Subagents: Claude hands a task to a worker and carries on. Claude decides when.',
-      'Workflows: your script decides which subagents run, in what order, and which run in parallel.',
-      'Agent teams (experimental): several full sessions share one task list and divide the work.',
-    ],
-    link: null,
   },
 ];
 
@@ -265,6 +423,8 @@ export function onThisMac(inv: Inventory, hooks: HookRow[], id: ConceptId): OnTh
       return fromFiles(inv, ofKind('outputStyle'));
     case 'workflows':
       return fromFiles(inv, ofKind('workflow'));
+    case 'agentTeams':
+      return { count: 0, examples: [], note: 'Experimental and off by default. There is no file to count.' };
     case 'plugins': {
       const names = [...new Set(ofKind('skill').map(f => skillOrigin(inv.home, f.path).plugin).filter((p): p is string => p !== null))];
       return { count: names.length, examples: names.slice(0, MAX_EXAMPLES).map(name => ({ label: name, to: mapLink(`~/.claude/plugins/${name}`) })) };

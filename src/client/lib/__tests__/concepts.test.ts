@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigFile, Inventory, Project } from '../types';
 import type { HookRow } from '../layers';
-import { CONCEPTS, EXPLAINERS, hookSettingsPaths, mapLink, onThisMac } from '../concepts';
+import { CONCEPTS, EXPLAINERS, LAYERS, PACKAGING, conceptsIn, hookSettingsPaths, mapLink, onThisMac, usedBy } from '../concepts';
 
 const home = '/Users/a';
 
@@ -73,7 +73,7 @@ const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], cursor
 
 describe('CONCEPTS', () => {
   it('has one card per concept, each with the five facts', () => {
-    expect(CONCEPTS.map(c => c.id)).toEqual(['claudeMd', 'agentsMd', 'rules', 'settings', 'skills', 'subagents', 'commands', 'hooks', 'memory', 'outputStyles', 'plugins', 'mcp', 'workflows']);
+    expect(CONCEPTS.map(c => c.id)).toEqual(['settings', 'hooks', 'claudeMd', 'agentsMd', 'rules', 'memory', 'outputStyles', 'skills', 'mcp', 'commands', 'subagents', 'workflows', 'agentTeams', 'plugins']);
     for (const c of CONCEPTS) {
       expect(c.title.length).toBeGreaterThan(0);
       expect(c.what.length).toBeGreaterThan(0);
@@ -83,9 +83,68 @@ describe('CONCEPTS', () => {
     }
   });
 
-  it('has exactly three explainers, the second pointing at the Layers view', () => {
-    expect(EXPLAINERS).toHaveLength(3);
+  it('has exactly two explainers, the second pointing at the Layers view', () => {
+    expect(EXPLAINERS).toHaveLength(2);
     expect(EXPLAINERS[1].link).toEqual({ label: expect.any(String), to: '/map?view=layers' });
+  });
+});
+
+describe('hierarchy', () => {
+  it('has five layers ordered 1 to 5, foundation first', () => {
+    expect(LAYERS.map(l => l.order)).toEqual([1, 2, 3, 4, 5]);
+    expect(LAYERS.map(l => l.id)).toEqual(['settings', 'instructions', 'capabilities', 'workers', 'orchestration']);
+    for (const l of LAYERS) expect(l.meaning.length).toBeGreaterThan(0);
+  });
+
+  it('puts every concept in exactly one layer or in packaging', () => {
+    const placed = [...LAYERS.map(l => l.id), PACKAGING.id].flatMap(id => conceptsIn(id).map(c => c.id));
+    expect([...placed].sort()).toEqual(CONCEPTS.map(c => c.id).sort());
+    expect(new Set(placed).size).toBe(placed.length);
+  });
+
+  it('groups the cards as approved', () => {
+    expect(conceptsIn('settings').map(c => c.id)).toEqual(['settings', 'hooks']);
+    expect(conceptsIn('instructions').map(c => c.id)).toEqual(['claudeMd', 'agentsMd', 'rules', 'memory', 'outputStyles']);
+    expect(conceptsIn('capabilities').map(c => c.id)).toEqual(['skills', 'mcp', 'commands']);
+    expect(conceptsIn('workers').map(c => c.id)).toEqual(['subagents']);
+    expect(conceptsIn('orchestration').map(c => c.id)).toEqual(['workflows', 'agentTeams']);
+    expect(conceptsIn('packaging').map(c => c.id)).toEqual(['plugins']);
+  });
+
+  it('points each secondary concept at a primary in the same layer', () => {
+    const byId = new Map(CONCEPTS.map(c => [c.id, c]));
+    const secondary = CONCEPTS.filter(c => c.primary !== null);
+    expect(secondary.map(c => [c.id, c.primary])).toEqual([['agentsMd', 'claudeMd'], ['commands', 'skills']]);
+    for (const c of secondary) {
+      const p = byId.get(c.primary!);
+      expect(p?.layer).toBe(c.layer);
+      expect(p?.primary).toBeNull();
+      expect(c.secondaryLabel.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps uses and used by symmetric', () => {
+    const byId = new Map(CONCEPTS.map(c => [c.id, c]));
+    for (const c of CONCEPTS) {
+      for (const u of c.uses) expect(usedBy(u)).toContain(c.id);
+      for (const u of usedBy(c.id)) expect(byId.get(u)?.uses).toContain(c.id);
+      expect(c.uses).not.toContain(c.id);
+    }
+  });
+
+  it('links subagents both ways', () => {
+    expect(CONCEPTS.find(c => c.id === 'subagents')?.uses).toEqual(['skills', 'mcp', 'claudeMd']);
+    expect(usedBy('subagents')).toEqual(['skills', 'workflows', 'agentTeams', 'plugins']);
+    expect(CONCEPTS.find(c => c.id === 'plugins')?.uses).toEqual(['skills', 'subagents', 'hooks', 'mcp', 'commands']);
+  });
+
+  it('states who wins only where a layer has a rule', () => {
+    const wins = Object.fromEntries(LAYERS.map(l => [l.id, l.whoWins]));
+    expect(wins.settings).toContain('managed');
+    expect(wins.instructions).toContain('AGENTS.md');
+    expect(wins.capabilities).toContain('slash command');
+    expect(wins.workers).toBeNull();
+    expect(wins.orchestration).toBeNull();
   });
 });
 
@@ -170,7 +229,11 @@ describe('onThisMac', () => {
     expect(onThisMac(many, [], 'claudeMd').examples).toHaveLength(3);
   });
 
+  it('has nothing to count for agent teams and says why', () => {
+    expect(on('agentTeams')).toEqual({ count: 0, examples: [], note: 'Experimental and off by default. There is no file to count.' });
+  });
+
   it('is empty on a Mac with nothing', () => {
-    for (const c of CONCEPTS) expect(onThisMac(empty, [], c.id)).toEqual({ count: 0, examples: [] });
+    for (const c of CONCEPTS.filter(c => c.id !== 'agentTeams')) expect(onThisMac(empty, [], c.id)).toEqual({ count: 0, examples: [] });
   });
 });
