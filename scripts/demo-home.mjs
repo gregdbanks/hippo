@@ -164,23 +164,25 @@ link(`.claude-review/projects/${slug('code/storefront')}/memory`, path.join(real
 
 const graphEvent = (kind, langgraph, fields) => `GRAPH ${JSON.stringify({ kind, langgraph, ...fields })}`;
 const workflowGraph = graphEvent('graph', 'compiled StateGraph', {
-  steps: ['fetch', 'review', 'ticket-questions', 'kickoff', 'design', 'setup', 'build', 'verify', 'fix', 'browser-recheck', 'proofs'],
-  connections: [['__start__', 'fetch'], ['fetch', 'review'], ['ticket-questions', 'kickoff'], ['design', 'setup'], ['setup', 'build'], ['build', 'verify'], ['browser-recheck', 'proofs'], ['proofs', '__end__']],
-  routes: [['review', ['kickoff', 'ticket-questions']], ['kickoff', ['design', 'setup']], ['verify', ['fix', 'browser-recheck', 'proofs']], ['fix', ['fix', 'browser-recheck', 'proofs']]],
-  gates: ['pick-ticket', 'pick-repo', 'ticket-questions', 'design'],
+  steps: ['fetch', 'review', 'ticket-questions', 'backend-check', 'api-token', 'backend-support', 'kickoff', 'design', 'setup', 'build', 'verify', 'fix', 'browser-recheck', 'proofs', 'commit-and-pr', 'ship'],
+  connections: [['__start__', 'fetch'], ['fetch', 'review'], ['ticket-questions', 'backend-check'], ['api-token', 'backend-check'], ['backend-support', 'backend-check'], ['design', 'setup'], ['setup', 'build'], ['build', 'verify'], ['browser-recheck', 'proofs'], ['proofs', 'commit-and-pr'], ['ship', '__end__']],
+  routes: [['review', ['backend-check', 'ticket-questions']], ['backend-check', ['kickoff', 'api-token', 'backend-support']], ['kickoff', ['design', 'setup']], ['verify', ['fix', 'browser-recheck', 'proofs']], ['fix', ['fix', 'browser-recheck', 'proofs']], ['commit-and-pr', ['ship', '__end__']]],
+  gates: ['pick-ticket', 'pick-repo', 'ticket-questions', 'api-token', 'backend-support', 'design', 'commit-and-pr'],
   stepLimit: 30,
 });
 const workflowPhases = [
   { title: 'Fetch', detail: 'read the ticket, pick the repo' },
   { title: 'Review', detail: 'ticket review: AC, gaps, questions, readiness' },
+  { title: 'Backend', detail: 'prove each endpoint the ticket needs on dev; gate on missing support or an expired token' },
   { title: 'Kickoff', detail: 'AC checklist, open questions, views to shoot' },
   { title: 'Setup', detail: 'worktree, dev server, before shots' },
   { title: 'Build', detail: 'failing tests first, then the change' },
   { title: 'Verify', detail: 'browser test and reviewer pass side by side' },
   { title: 'Fix', detail: 'fix review findings test first, re-review, loop max 2' },
   { title: 'Proofs', detail: 'after shots, composites, PR screenshots' },
+  { title: 'Ship', detail: 'commit-and-pr gate, then commit, push, PR with screenshots, PR channel line' },
 ];
-const emptyState = { ticket: null, repo: null, review: null, clarifications: [], kickoff: null, setup: null, build: null, browser: null, testData: [], reviewHistory: [], fixRounds: 0, fixedSomething: false, proofs: null, path: [] };
+const emptyState = { ticket: null, repo: null, review: null, clarifications: [], backend: null, kickoff: null, setup: null, build: null, browser: null, testData: [], reviewHistory: [], fixRounds: 0, fixedSomething: false, proofs: null, shipApproved: false, pr: null, path: [] };
 function workflowLogs(storyline) {
   let state = { ...emptyState, repo: storyline.repo };
   const logs = [workflowGraph, graphEvent('run-start', 'thread start', { resume: [], state })];
@@ -193,6 +195,7 @@ function workflowLogs(storyline) {
       for (const [branch, update] of Object.entries(s.branches)) logs.push(graphEvent('fan-in', 'reducer merge of branch update', { step: s.step, branch, update }));
     }
     if (s.log) logs.push(s.log);
+    if (s.resume) logs.push(graphEvent('resume', 'Command(resume=...)', { step: s.step, gate: s.resume.gate, answer: s.resume.answer }));
     if (s.gate) {
       logs.push(graphEvent('gate', 'interrupt', { step: s.step, gate: s.gate.gate, question: s.gate.question, extra: s.gate.extra }));
       return { logs, state };
@@ -244,38 +247,63 @@ const build42 = { testsAdded: ['groupRunsByDay.test.ts', 'HistoryPage.test.tsx']
 const browser42 = { checks: ['History shows Today, Yesterday, 12 Nov headers', 'Headers stick on scroll', 'Empty state unchanged'], issues: [] };
 const reviewFindings = { clean: false, findings: ['groupRunsByDay drops runs whose timestamp is midnight exactly'], explicitAc: review42.explicitAc, implied: review42.implied, questions: [], readiness: 'ready', readinessWhy: review42.readinessWhy, reopenRisk: 'low' };
 const reviewClean = { ...reviewFindings, clean: true, findings: [] };
+const backend42 = { needsBackend: true, gateway: 'ok', needs: [{ method: 'GET', path: '/runs', fields: ['id', 'startedAt'] }], notes: 'GET /runs returns startedAt as ISO; grouping is client side.' };
+const pr42 = { url: 'https://github.com/northwind/storefront/pull/88', number: 88, branch: setup42.branch };
+const channelLine42 = `NW-42 Group History by day ${pr42.url}`;
 writeWorkflowRun(workflowSession, {
   runId: 'wf_nw42done', taskId: 'nw42task', startTime: Date.parse('2026-11-12T14:02:00Z'), durationMs: 41 * 60 * 1000 + 12 * 1000, totalTokens: 412380,
-  args: { ticket: 'https://issues.northwind.example/browse/NW-42', repo: path.join(realRoot, 'code/storefront'), devUrl: 'http://localhost:3000', devCommand: 'npm run dev' },
-  result: s => ({ status: 'done', key: 'NW-42', title: ticket42.title, repo: s.repo, worktree: setup42.worktree, branch: setup42.branch, ac: build42.acCoverage, tests: { added: build42.testsAdded, sawFail: true, pass: true, typecheck: true }, browser: browser42.checks, review: { clean: true, open: [], fixRounds: 1 }, proofs: s.proofs, path: s.path, next: 'Commit and PR?' }),
+  args: { ticket: 'https://issues.northwind.example/browse/NW-42', repo: path.join(realRoot, 'code/storefront'), devUrl: 'http://localhost:3000', devCommand: 'npm run dev', resume: [{ gate: 'commit-and-pr', answer: 'ship' }] },
+  result: s => ({ status: 'done', key: 'NW-42', title: ticket42.title, repo: s.repo, worktree: setup42.worktree, branch: setup42.branch, ticket: { key: 'NW-42', title: ticket42.title, url: 'https://issues.northwind.example/browse/NW-42', creator: 'Priya Natarajan' }, backend: backend42, ac: build42.acCoverage, tests: { added: build42.testsAdded, sawFail: true, pass: true, typecheck: true }, browser: browser42.checks, review: { clean: true, open: [], fixRounds: 1 }, proofs: s.proofs, pr: pr42, path: s.path, next: 'PR open', delivery: { kind: 'pr', to: null, channel: 'pr-channel', ticketUrl: 'https://issues.northwind.example/browse/NW-42', text: null, draftCheck: { pass: true, scores: { length: 10, tone: 9 }, failures: [], rounds: 1 }, prUrl: pr42.url, channelLine: channelLine42, nextStep: 'Post the PR channel line, then wait for review.' } }),
   storyline: {
     repo: path.join(realRoot, 'code/storefront'),
     steps: [
       { step: 'fetch', update: { ticket: ticket42, repo: path.join(realRoot, 'code/storefront') }, next: 'review', log: `NW-42: ${ticket42.title} -> code/storefront`, agents: [{ label: 'fetch (jira)', phase: 'Fetch', result: { ...ticket42, repoGuess: 'storefront', candidates: [] } }] },
-      { step: 'review', update: { review: review42 }, route: 'kickoff', log: 'Ticket review: ready (0 questions)', agents: [{ label: 'ticket review', phase: 'Review', result: review42 }] },
+      { step: 'review', update: { review: review42 }, route: 'backend-check', log: 'Ticket review: ready (0 questions)', agents: [{ label: 'ticket review', phase: 'Review', result: review42 }] },
+      { step: 'backend-check', update: { backend: backend42, backendAttempts: 1 }, route: 'kickoff', log: 'Backend check: 1 need, all proven on dev', agents: [{ label: 'backend check (attempt 1)', phase: 'Backend', result: backend42 }] },
       { step: 'kickoff', update: { kickoff: kickoff42 }, route: 'setup', log: '3 acceptance criteria, 2 views to shoot', agents: [{ label: 'kickoff', phase: 'Kickoff', result: kickoff42 }] },
       { step: 'setup', update: { setup: setup42 }, next: 'build', agents: [{ label: 'worktree + before shots', phase: 'Setup', result: setup42 }] },
       { step: 'build', update: { build: build42 }, next: 'verify', agents: [{ label: 'build test-first', phase: 'Build', result: build42 }] },
       { step: 'verify', branches: { review: { review: reviewFindings, reviewHistory: ['round 0'] }, browser: { browser: browser42 } }, update: { review: reviewFindings, reviewHistory: ['round 0'], browser: browser42 }, route: 'fix', agents: [{ label: 'reviewer pass', phase: 'Verify', result: reviewFindings }, { label: 'browser test', phase: 'Verify', result: browser42 }] },
       { step: 'fix', update: { review: reviewClean, reviewHistory: ['round 1: 1 finding fixed'], fixRounds: 1, fixedSomething: true }, route: 'browser-recheck', agents: [{ label: 'fix round 1', phase: 'Fix', result: { fixed: ['midnight boundary'] } }, { label: 're-review 1', phase: 'Fix', result: reviewClean }] },
       { step: 'browser-recheck', update: { browser: browser42 }, next: 'proofs', agents: [{ label: 'browser re-check', phase: 'Fix', result: browser42 }] },
-      { step: 'proofs', update: { proofs: { composites: ['proof/NW-42/history.png'], prShots: ['proof/NW-42/pr/history.png'] } }, next: '__end__', agents: [{ label: 'proofs', phase: 'Proofs', result: { composites: 1, prShots: 1 } }] },
+      { step: 'proofs', update: { proofs: { composites: ['proof/NW-42/history.png'], prShots: ['proof/NW-42/pr/history.png'] } }, next: 'commit-and-pr', agents: [{ label: 'proofs', phase: 'Proofs', result: { composites: 1, prShots: 1 } }] },
+      { step: 'commit-and-pr', update: { shipApproved: true }, route: 'ship', resume: { gate: 'commit-and-pr', answer: 'ship' }, log: 'commit-and-pr answered: ship' },
+      { step: 'ship', update: { pr: pr42 }, next: '__end__', log: `PR open: ${pr42.url}`, agents: [{ label: 'commit, push, PR', phase: 'Ship', result: pr42 }] },
     ],
   },
 });
 const ticket57 = { key: 'NW-57', title: 'Make History easier to work with', body: 'History gets long and it is hard to find older runs. It would be nice to make it easier to work with, maybe grouping things.', ac: '', designLinks: [], source: 'jira' };
 const review57 = { explicitAc: 'None. The acceptance criteria section is empty.', implied: 'Grouping runs is only a suggestion; the grouping key is undefined.', questions: ['What should History be grouped by: date, request name, or status?', 'Should older groups be collapsed by default?', 'Is there a design, or should sibling pages set the pattern?'], readiness: 'needs-clarification', readinessWhy: 'No acceptance criteria and no design, so there is nothing concrete to build or verify against.', reopenRisk: 'high', clean: false, findings: [] };
+const message57 = 'Hi Priya, quick check on NW-57 before I build it. What should History be grouped by: date, request name, or status? Should older groups start collapsed? And is there a design, or should I follow the sibling pages?';
 const question57 = `Ticket NW-57 is needs-clarification: ${review57.readinessWhy}\nQuestions:\n${review57.questions.map(q => `- ${q}`).join('\n')}\nAnswer with the clarifications to build with, or 'proceed' to build the literal ticket.`;
 writeWorkflowRun(workflowSession, {
   runId: 'wf_nw57wait', taskId: 'nw57task', startTime: Date.parse('2026-11-14T09:30:00Z'), durationMs: 31 * 1000, totalTokens: 80410,
   args: { ticket: 'https://issues.northwind.example/browse/NW-57', repo: path.join(realRoot, 'code/storefront') },
-  result: s => ({ status: 'waiting', gate: 'ticket-questions', question: question57, options: { readiness: 'needs-clarification', questions: review57.questions }, resumeWith: "Rerun with resumeFromRunId and args.resume = { gate: 'ticket-questions', answer: <your answer> } (keep earlier answers in a list)", path: s.path, ticket: { key: ticket57.key, title: ticket57.title }, review: review57 }),
+  result: s => ({ status: 'waiting', gate: 'ticket-questions', question: question57, options: { readiness: 'needs-clarification', questions: review57.questions }, resumeWith: "Rerun with resumeFromRunId and args.resume = { gate: 'ticket-questions', answer: <your answer> } (keep earlier answers in a list)", path: s.path, ticket: { key: ticket57.key, title: ticket57.title, url: 'https://issues.northwind.example/browse/NW-57', creator: 'Priya Natarajan' }, review: review57, delivery: { kind: 'message', to: { name: 'Priya Natarajan', handle: 'priya' }, channel: 'ticket', ticketUrl: 'https://issues.northwind.example/browse/NW-57', text: message57, draftCheck: { pass: true, scores: { length: 9, tone: 10, clarity: 9 }, failures: [], rounds: 2 }, prUrl: null, channelLine: null, nextStep: 'Post the questions on NW-57, then resume with the answers.' } }),
   storyline: {
     repo: path.join(realRoot, 'code/storefront'),
     steps: [
       { step: 'fetch', update: { ticket: ticket57, repo: path.join(realRoot, 'code/storefront') }, next: 'review', log: `NW-57: ${ticket57.title} -> code/storefront`, agents: [{ label: 'fetch (jira)', phase: 'Fetch', result: { ...ticket57, repoGuess: 'storefront', candidates: [] } }] },
       { step: 'review', update: { review: review57 }, route: 'ticket-questions', log: 'Ticket review: needs-clarification (3 questions)', agents: [{ label: 'ticket review', phase: 'Review', result: review57 }] },
       { step: 'ticket-questions', gate: { gate: 'ticket-questions', question: question57, extra: { readiness: 'needs-clarification', questions: review57.questions } } },
+    ],
+  },
+});
+const ticket48 = { key: 'NW-48', title: 'Show unit status on the Fleet page', body: 'Each fleet row should show the latest unit status with a colored dot.', ac: 'Given a unit with a status, when I open Fleet, then its row shows the status and a matching dot.', designLinks: ['https://design.northwind.example/file/fleet-status'], source: 'jira' };
+const review48 = { explicitAc: 'Status text and dot per fleet row.', implied: 'Unknown status renders as grey.', questions: [], readiness: 'ready', readinessWhy: 'AC and design are present.', reopenRisk: 'low', clean: true, findings: [] };
+const backend48 = { needsBackend: true, gateway: 'expired', needs: [{ method: 'GET', path: '/units', fields: ['id', 'status'] }], notes: 'The API gateway returned 401 before any endpoint was checked.' };
+const question48 = 'Hard stop: the API gateway token has expired (401), so the check stopped. Refresh the saved token in the API gateway panel at 127.0.0.1:4545. Then resume: the run reruns the backend check from the start.';
+writeWorkflowRun(workflowSession, {
+  runId: 'wf_nw48token', taskId: 'nw48task', startTime: Date.parse('2026-11-13T16:45:00Z'), durationMs: 2 * 60 * 1000 + 8 * 1000, totalTokens: 96210,
+  args: { ticket: 'https://issues.northwind.example/browse/NW-48', repo: path.join(realRoot, 'code/storefront') },
+  result: s => ({ status: 'waiting', gate: 'api-token', question: question48, options: { gateway: 'expired', tokenPanel: '127.0.0.1:4545' }, resumeWith: "Rerun with resumeFromRunId and args.resume = { gate: 'api-token', answer: <your answer> } (keep earlier answers in a list)", path: s.path, ticket: { key: ticket48.key, title: ticket48.title, url: 'https://issues.northwind.example/browse/NW-48', creator: 'Sam Ortega' }, review: review48, backend: backend48, delivery: { kind: 'action', to: null, channel: null, ticketUrl: 'https://issues.northwind.example/browse/NW-48', text: null, draftCheck: null, prUrl: null, channelLine: null, nextStep: 'Refresh the API gateway token, then answer "refreshed" to resume. The backend check reruns from the start.' } }),
+  storyline: {
+    repo: path.join(realRoot, 'code/storefront'),
+    steps: [
+      { step: 'fetch', update: { ticket: ticket48, repo: path.join(realRoot, 'code/storefront') }, next: 'review', log: `NW-48: ${ticket48.title} -> code/storefront`, agents: [{ label: 'fetch (jira)', phase: 'Fetch', result: { ...ticket48, repoGuess: 'storefront', candidates: [] } }] },
+      { step: 'review', update: { review: review48 }, route: 'backend-check', log: 'Ticket review: ready (0 questions)', agents: [{ label: 'ticket review', phase: 'Review', result: review48 }] },
+      { step: 'backend-check', update: { backend: backend48, backendAttempts: 1 }, route: 'api-token', log: 'Backend check: token expired', agents: [{ label: 'backend check (attempt 1)', phase: 'Backend', result: backend48 }] },
+      { step: 'api-token', gate: { gate: 'api-token', question: question48, extra: { gateway: 'expired', tokenPanel: '127.0.0.1:4545' } } },
     ],
   },
 });

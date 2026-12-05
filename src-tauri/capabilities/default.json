@@ -16,6 +16,20 @@
         },
         {
           "url": "https://code.claude.com/*"
+        },
+        {
+          "url": "https://github.com/*"
+        },
+        {
+          "url": "https://*.atlassian.net/*"
+        }
+      ]
+    },
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        {
+          "path": "$APPDATA/runs/*.log"
         }
       ]
     }

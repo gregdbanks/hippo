@@ -281,12 +281,13 @@ export function mapJournalToStep(entry: JournalEntry, steps: string[]): string |
   if (entry.type !== 'started' && entry.type !== 'result') return null;
   const phase = entry.phase ? slug(entry.phase) : null;
   if (phase && steps.includes(phase)) return phase;
-  const label = (entry.label ?? '').toLowerCase();
-  if (!label) return null;
-  const byPrefix = steps.filter(s => label.startsWith(s)).sort((a, b) => b.length - a.length);
-  if (byPrefix.length) return byPrefix[0];
-  const inside = steps.filter(s => label.includes(s)).sort((a, b) => b.length - a.length);
-  return inside[0] ?? null;
+  const label = slug(entry.label ?? '');
+  const longest = (list: string[]) => [...list].sort((a, b) => b.length - a.length)[0] ?? null;
+  const byPrefix = label ? longest(steps.filter(s => label.startsWith(s))) : null;
+  if (byPrefix) return byPrefix;
+  const ofPhase = phase ? steps.filter(s => s.startsWith(phase)) : [];
+  if (ofPhase.length) return ofPhase[0];
+  return label ? longest(steps.filter(s => label.includes(s))) : null;
 }
 
 function journalSteps(journal: JournalEntry[], steps: string[]): Map<string, string | null> {
@@ -532,4 +533,177 @@ export function ticketLabel(ticket: string | null): string {
   const issue = /github\.com\/[^/]+\/([^/]+)\/issues\/(\d+)/.exec(ticket);
   if (issue) return `${issue[1]} #${issue[2]}`;
   return ticket.length > 40 ? `${ticket.slice(0, 37)}...` : ticket;
+}
+
+export type SourceKind = 'jira' | 'github' | 'in-progress' | 'text';
+
+export interface StartForm {
+  source: SourceKind;
+  input: string;
+  repo: string;
+  devUrl: string;
+  devCommand: string;
+  noDesign: boolean;
+}
+
+export interface StartArgs {
+  ticket: string;
+  repo?: string;
+  devUrl?: string;
+  devCommand?: string;
+  noDesign?: boolean;
+}
+
+export type StartCheck = { ok: true; args: StartArgs } | { ok: false; error: string };
+
+export interface ChainProfile {
+  name: string;
+}
+
+export interface LaunchInfo {
+  pid: number;
+  logPath: string;
+}
+
+export interface LaunchStatus {
+  running: boolean;
+  logTail: string;
+}
+
+export interface PendingLaunch {
+  id: string;
+  startedAt: number;
+  knownIds: string[];
+  pid: number;
+  logPath: string;
+  ticket: string;
+  exitedAt: number | null;
+}
+
+export interface FailedLaunch {
+  id: string;
+  ticket: string;
+  logPath: string;
+  logTail: string;
+}
+
+export type DeliveryKind = 'message' | 'pr' | 'action';
+
+export interface DraftCheck {
+  pass: boolean;
+  scores: Record<string, number>;
+  failures: string[];
+  rounds: number | null;
+}
+
+export interface Delivery {
+  kind: DeliveryKind;
+  to: { name: string; handle: string | null } | null;
+  channel: string | null;
+  ticketUrl: string | null;
+  text: string | null;
+  draftCheck: DraftCheck | null;
+  prUrl: string | null;
+  channelLine: string | null;
+  nextStep: string | null;
+}
+
+export interface TicketInfo {
+  key: string;
+  title: string | null;
+  url: string | null;
+  creator: string | null;
+}
+
+export const SOURCE_LABEL: Record<SourceKind, string> = {
+  jira: 'Jira link',
+  github: 'GitHub link',
+  'in-progress': 'My in-progress Jira',
+  text: 'Pasted text',
+};
+
+const MAX_TICKET_TEXT = 20000;
+const JIRA_LINK = /^https:\/\/[^/\s]+\/browse\/[A-Z][A-Z0-9]+-\d+\/?$/;
+const GITHUB_LINK = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(issues|pull)\/\d+\/?$/;
+
+export function validateStart(form: StartForm): StartCheck {
+  const input = form.input.trim();
+  let ticket: string;
+  if (form.source === 'jira') {
+    if (!JIRA_LINK.test(input)) return { ok: false, error: 'Paste a Jira ticket link, like https://yourteam.atlassian.net/browse/KEY-123.' };
+    ticket = input;
+  } else if (form.source === 'github') {
+    if (!GITHUB_LINK.test(input)) return { ok: false, error: 'Paste a GitHub issue link, like https://github.com/org/repo/issues/123.' };
+    ticket = input;
+  } else if (form.source === 'in-progress') {
+    ticket = 'my in-progress';
+  } else {
+    if (!input) return { ok: false, error: 'Paste the ticket text.' };
+    if (input.length > MAX_TICKET_TEXT) return { ok: false, error: `Ticket text is too long (${MAX_TICKET_TEXT} characters max).` };
+    ticket = input;
+  }
+  const devUrl = form.devUrl.trim();
+  if (devUrl && !/^https?:\/\//.test(devUrl)) return { ok: false, error: 'Dev server URL must start with http:// or https://.' };
+  const args: StartArgs = { ticket };
+  const repo = form.repo.trim();
+  const devCommand = form.devCommand.trim();
+  if (repo) args.repo = repo;
+  if (devUrl) args.devUrl = devUrl;
+  if (devCommand) args.devCommand = devCommand;
+  if (form.noDesign) args.noDesign = true;
+  return { ok: true, args };
+}
+
+const record = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+function readDraftCheck(v: unknown): DraftCheck | null {
+  const r = record(v);
+  if (!r) return null;
+  const scores = record(r.scores) ?? {};
+  return {
+    pass: r.pass === true,
+    scores: Object.fromEntries(Object.entries(scores).filter((pair): pair is [string, number] => typeof pair[1] === 'number')),
+    failures: strings(r.failures),
+    rounds: num(r.rounds),
+  };
+}
+
+export function readDelivery(result: unknown): Delivery | null {
+  const d = record(record(result)?.delivery);
+  const kind = str(d?.kind);
+  if (!d || (kind !== 'message' && kind !== 'pr' && kind !== 'action')) return null;
+  const to = record(d.to);
+  const name = str(to?.name);
+  return {
+    kind,
+    to: to && name ? { name, handle: str(to.handle) } : null,
+    channel: str(d.channel),
+    ticketUrl: str(d.ticketUrl),
+    text: str(d.text),
+    draftCheck: readDraftCheck(d.draftCheck),
+    prUrl: str(d.prUrl),
+    channelLine: str(d.channelLine),
+    nextStep: str(d.nextStep),
+  };
+}
+
+export function readTicket(result: unknown): TicketInfo | null {
+  const t = record(record(result)?.ticket);
+  const key = str(t?.key);
+  if (!t || !key) return null;
+  return { key, title: str(t.title), url: str(t.url), creator: str(t.creator) };
+}
+
+const LAUNCH_CLOCK_SLACK_MS = 5000;
+
+export function launchedRun(launch: PendingLaunch, runs: RunSummary[]): RunSummary | null {
+  return runs.find(r => !launch.knownIds.includes(r.runId) && r.startTime >= launch.startedAt - LAUNCH_CLOCK_SLACK_MS) ?? null;
+}
+
+const EXIT_GRACE_MS = 8000;
+
+export function launchOutcome(launch: PendingLaunch, status: LaunchStatus, now: number): 'waiting' | 'exited' | 'failed' {
+  if (status.running) return 'waiting';
+  if (launch.exitedAt !== null && now - launch.exitedAt > EXIT_GRACE_MS) return 'failed';
+  return 'exited';
 }

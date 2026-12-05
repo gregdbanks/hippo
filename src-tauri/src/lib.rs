@@ -114,6 +114,10 @@ pub fn run() {
             commands::overrides::set_skill_source_label,
             commands::workflows::list_workflow_runs,
             commands::workflows::get_workflow_run,
+            commands::workflows::get_chain_profiles,
+            commands::workflows::start_workflow_run,
+            commands::workflows::resume_workflow_run,
+            commands::workflows::launch_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

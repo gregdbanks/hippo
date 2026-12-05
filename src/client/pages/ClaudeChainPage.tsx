@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { openPath } from '@tauri-apps/plugin-opener';
 import { fitChain, renderChain, type ChainScene } from '../components/chainCanvas';
+import DeliveryCard, { ResumeBox } from '../components/DeliveryCard';
+import NewRunPanel from '../components/NewRunPanel';
 import {
   END,
   GLOSSARY,
@@ -12,22 +15,33 @@ import {
   deriveProgress,
   formatDuration,
   gateCard,
+  launchOutcome,
+  launchedRun,
   layoutGraph,
+  readDelivery,
+  readTicket,
   stepDetail,
   ticketLabel,
+  type ChainProfile,
+  type FailedLaunch,
   type GraphModel,
+  type LaunchInfo,
+  type LaunchStatus,
+  type PendingLaunch,
   type RunDetail,
   type RunProgress,
   type RunStatus,
   type RunSummary,
+  type StartArgs,
   type TimelineItem,
 } from '../lib/chain';
 
 const LIVE_POLL_MS = 1500;
 const IDLE_POLL_MS = 5000;
+const DEFAULT_PROFILES: ChainProfile[] = [{ name: 'Default' }];
 const EMPTY_SCENE: ChainScene = { layout: { nodes: [], edges: [], width: 1, height: 1 }, progress: { statuses: {}, current: null, takenEdges: new Set(), visited: [], branches: {} }, selected: null };
 
-function pollRuns(setRuns: (r: RunSummary[]) => void, setError: (e: string | null) => void): () => void {
+function pollRuns(setRuns: (r: RunSummary[]) => void, setError: (e: string | null) => void, fast: boolean): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   const tick = async () => {
@@ -36,7 +50,7 @@ function pollRuns(setRuns: (r: RunSummary[]) => void, setError: (e: string | nul
       if (stopped) return;
       setRuns(runs);
       setError(null);
-      timer = setTimeout(tick, runs.some(r => r.live) ? LIVE_POLL_MS : IDLE_POLL_MS);
+      timer = setTimeout(tick, fast || runs.some(r => r.live) ? LIVE_POLL_MS : IDLE_POLL_MS);
     } catch (e) {
       if (stopped) return;
       setError(String(e));
@@ -76,6 +90,44 @@ function pollRun(runId: string | null, setDetail: (d: RunDetail | null) => void,
   };
 }
 
+function loadProfiles(setProfiles: (p: ChainProfile[]) => void): () => void {
+  let stopped = false;
+  invoke<ChainProfile[]>('get_chain_profiles').then(
+    p => { if (!stopped) setProfiles(p.length ? p : DEFAULT_PROFILES); },
+    () => { if (!stopped) setProfiles(DEFAULT_PROFILES); },
+  );
+  return () => {
+    stopped = true;
+  };
+}
+
+interface LaunchWatch {
+  matched: (launch: PendingLaunch, run: RunSummary) => void;
+  exited: (launch: PendingLaunch) => void;
+  failed: (launch: PendingLaunch, logTail: string) => void;
+}
+
+function watchLaunches(pending: PendingLaunch[], runs: RunSummary[] | null, on: LaunchWatch): () => void {
+  let stopped = false;
+  if (!runs) return () => undefined;
+  for (const launch of pending) {
+    const run = launchedRun(launch, runs);
+    if (run) {
+      on.matched(launch, run);
+      continue;
+    }
+    invoke<LaunchStatus>('launch_status', { pid: launch.pid, logPath: launch.logPath }).then(status => {
+      if (stopped) return;
+      const outcome = launchOutcome(launch, status, Date.now());
+      if (outcome === 'failed') on.failed(launch, status.logTail);
+      else if (outcome === 'exited' && launch.exitedAt === null) on.exited(launch);
+    }, () => undefined);
+  }
+  return () => {
+    stopped = true;
+  };
+}
+
 const when = (ms: number): string => (ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 function Json({ value }: { value: unknown }) {
@@ -87,13 +139,49 @@ function Chip({ status }: { status: RunStatus }) {
   return <span className={`chain-chip chain-chip-${status}`}>{STATUS_LABEL[status]}</span>;
 }
 
-function RunsList({ runs, active, onPick }: { runs: RunSummary[] | null; active: string | null; onPick: (id: string) => void }) {
+interface RunsListProps {
+  runs: RunSummary[] | null;
+  pending: PendingLaunch[];
+  failed: FailedLaunch[];
+  active: string | null;
+  onPick: (id: string) => void;
+  onDismiss: (id: string) => void;
+}
+
+function RunsList({ runs, pending, failed, active, onPick, onDismiss }: RunsListProps) {
   return (
     <section className="chain-runs">
       <h2 className="chain-panel-title">Runs <span className="chain-lg">(LangGraph: threads)</span></h2>
       {runs === null && <p className="muted small">Loading...</p>}
-      {runs && runs.length === 0 && <p className="empty-note">No workflow runs yet. Run a workflow and it shows up here.</p>}
+      {runs && runs.length === 0 && pending.length === 0 && failed.length === 0 && <p className="empty-note">No workflow runs yet. Start one above and it shows up here.</p>}
       <ul className="chain-run-list">
+        {failed.map(f => (
+          <li key={f.id}>
+            <div className="chain-run chain-run-failed">
+              <span className="chain-run-top">
+                <span className="chain-run-name">execute-ticket</span>
+                <span className="chain-chip chain-chip-error">Did not start</span>
+              </span>
+              <span className="chain-run-meta">{ticketLabel(f.ticket) && <span className="mono">{ticketLabel(f.ticket)}</span>}<span>claude exited without writing a run</span></span>
+              {f.logTail && <pre className="chain-log-tail">{f.logTail.trim().split('\n').slice(-6).join('\n')}</pre>}
+              <span className="chain-run-actions">
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => { openPath(f.logPath).catch(() => undefined); }}>Open log</button>
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => onDismiss(f.id)}>Dismiss</button>
+              </span>
+            </div>
+          </li>
+        ))}
+        {pending.map(p => (
+          <li key={p.id}>
+            <div className="chain-run chain-run-pending">
+              <span className="chain-run-top">
+                <span className="chain-run-name">execute-ticket</span>
+                <span className="chain-chip chain-chip-running">Starting...</span>
+              </span>
+              <span className="chain-run-meta">{ticketLabel(p.ticket) && <span className="mono">{ticketLabel(p.ticket)}</span>}<span>{when(p.startedAt)}</span></span>
+            </div>
+          </li>
+        ))}
         {(runs ?? []).map(r => (
           <li key={r.runId}>
             <button className={`chain-run ${r.runId === active ? 'active' : ''}`} onClick={() => onPick(r.runId)}>
@@ -191,9 +279,19 @@ function StepCard({ step, detail, progress, model }: { step: string; detail: Run
   );
 }
 
-function RunCard({ detail, model }: { detail: RunDetail; model: GraphModel }) {
+interface RunCardProps {
+  detail: RunDetail;
+  model: GraphModel;
+  resumeBusy: boolean;
+  resumeError: string | null;
+  onResume: (gate: string, answer: string) => void;
+}
+
+function RunCard({ detail, model, resumeBusy, resumeError, onResume }: RunCardProps) {
   const s = detail.summary;
   const gate = s.status === 'waiting' ? gateCard(s.runId, detail.result, detail.graphEvents) : null;
+  const delivery = readDelivery(detail.result);
+  const resumeInDelivery = Boolean(gate && delivery && delivery.kind !== 'pr');
   return (
     <>
       <div className="chain-inspector-head">
@@ -202,12 +300,14 @@ function RunCard({ detail, model }: { detail: RunDetail; model: GraphModel }) {
         <Chip status={s.status} />
       </div>
       <p className="detail-path">{s.runId}</p>
+      {delivery && (
+        <DeliveryCard delivery={delivery} ticket={readTicket(detail.result)} gate={gate?.gate ?? null} resumeBusy={resumeBusy} resumeError={resumeError} onResume={answer => { if (gate) onResume(gate.gate, answer); }} />
+      )}
       {gate && (
         <div className="chain-gate-card">
           <h3>Waiting at gate <span className="chain-lg">(LangGraph: interrupt)</span>: {gate.gate}</h3>
           <p className="chain-question">{gate.question}</p>
-          <h4>Resume <span className="chain-lg">(LangGraph: Command(resume=...))</span></h4>
-          <p className="chain-resume mono">{gate.resume}</p>
+          {!resumeInDelivery && <ResumeBox gate={gate.gate} busy={resumeBusy} error={resumeError} onResume={answer => onResume(gate.gate, answer)} />}
         </div>
       )}
       <div className="chain-facts">
@@ -263,6 +363,14 @@ export default function ClaudeChainPage() {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [selectedStep, setSelectedStep] = useState<string | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const [profiles, setProfiles] = useState<ChainProfile[]>(DEFAULT_PROFILES);
+  const [profile, setProfile] = useState('Default');
+  const [pending, setPending] = useState<PendingLaunch[]>([]);
+  const [failed, setFailed] = useState<FailedLaunch[]>([]);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
 
   const active = picked ?? runs?.[0]?.runId ?? null;
   const shown = detail && detail.summary.runId === active ? detail : null;
@@ -273,13 +381,50 @@ export default function ClaudeChainPage() {
   const timeline = useMemo(() => (shown ? buildTimeline(shown.graphEvents, shown.journal) : []), [shown]);
   const scene = useMemo<ChainScene | null>(() => (layout && progress ? { layout, progress, selected: selectedStep } : null), [layout, progress, selectedStep]);
 
-  useEffect(() => pollRuns(setRuns, setError), []);
+  const hasPending = pending.length > 0;
+  const launchWatch: LaunchWatch = {
+    matched: (launch, run) => {
+      setPending(list => list.filter(l => l.id !== launch.id));
+      setPicked(run.runId);
+      setSelectedStep(null);
+    },
+    exited: launch => setPending(list => list.map(l => (l.id === launch.id ? { ...l, exitedAt: Date.now() } : l))),
+    failed: (launch, logTail) => {
+      setPending(list => list.filter(l => l.id !== launch.id));
+      setFailed(list => [{ id: launch.id, ticket: launch.ticket, logPath: launch.logPath, logTail }, ...list]);
+    },
+  };
+
+  useEffect(() => pollRuns(setRuns, setError, hasPending), [hasPending]);
   useEffect(() => pollRun(active, setDetail, setError), [active]);
   useEffect(() => renderChain(host, scene ?? EMPTY_SCENE, setSelectedStep), [host, scene]);
+  useEffect(() => loadProfiles(setProfiles), []);
+  useEffect(() => watchLaunches(pending, runs, launchWatch), [pending, runs]);
 
   const pickRun = (id: string) => {
     setPicked(id);
     setSelectedStep(null);
+  };
+  const track = (info: LaunchInfo, ticket: string, exceptRunId: string | null) => {
+    const knownIds = (runs ?? []).map(r => r.runId).filter(id => id !== exceptRunId);
+    setPending(list => [{ id: `${info.pid}-${info.logPath}`, startedAt: Date.now(), knownIds, pid: info.pid, logPath: info.logPath, ticket, exitedAt: null }, ...list]);
+  };
+  const start = (args: StartArgs) => {
+    setStarting(true);
+    setStartError(null);
+    invoke<LaunchInfo>('start_workflow_run', { args, profile }).then(
+      info => { track(info, args.ticket, null); setStarting(false); },
+      e => { setStartError(String(e)); setStarting(false); },
+    );
+  };
+  const resume = (gate: string, answer: string) => {
+    if (!shown) return;
+    setResuming(true);
+    setResumeError(null);
+    invoke<LaunchInfo>('resume_workflow_run', { runId: shown.summary.runId, gate, answer, profile }).then(
+      info => { track(info, shown.summary.ticket ?? '', shown.summary.runId); setResuming(false); },
+      e => { setResumeError(String(e)); setResuming(false); },
+    );
   };
   const stepNode = selectedStep && model ? model.nodes.find(n => n.id === selectedStep) : null;
 
@@ -288,8 +433,9 @@ export default function ClaudeChainPage() {
       <h1>Claude Chain</h1>
       <p className="page-subtitle">Workflow runs as a live graph, the way LangGraph Studio shows a StateGraph. Claude term first, LangGraph term in parentheses.</p>
       {error && <p className="text-over small">{error}</p>}
+      <NewRunPanel profiles={profiles} profile={profile} onProfile={setProfile} busy={starting} error={startError} onStart={start} />
       <div className="chain-layout">
-        <RunsList runs={runs} active={active} onPick={pickRun} />
+        <RunsList runs={runs} pending={pending} failed={failed} active={active} onPick={pickRun} onDismiss={id => setFailed(list => list.filter(f => f.id !== id))} />
         <div className="chain-center">
           <section className="chain-canvas-panel">
             <div className="chain-canvas-bar">
@@ -315,7 +461,7 @@ export default function ClaudeChainPage() {
               <StepCard step={selectedStep} detail={shown} progress={progress} model={model} />
             </>
           ) : shown && model ? (
-            <RunCard detail={shown} model={model} />
+            <RunCard detail={shown} model={model} resumeBusy={resuming} resumeError={resumeError} onResume={resume} />
           ) : (
             <p className="muted small">Select a run to inspect it.</p>
           )}

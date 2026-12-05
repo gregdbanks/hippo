@@ -6,12 +6,18 @@ import {
   buildTimeline,
   deriveProgress,
   gateCard,
+  launchOutcome,
+  launchedRun,
   layoutGraph,
   mapJournalToStep,
   parseGraphEvents,
+  readDelivery,
+  readTicket,
   stepDetail,
+  validateStart,
   type GraphEvent,
   type JournalEntry,
+  type RunSummary,
 } from '../chain';
 
 const graphEvent: GraphEvent = {
@@ -129,6 +135,81 @@ describe('mapJournalToStep', () => {
     expect(mapJournalToStep({ type: 'started', label: 'browser re-check', phase: 'Fix' }, steps)).toBe('fix');
     expect(mapJournalToStep({ type: 'started', label: 'fix round 1', phase: 'Odd' }, steps)).toBe('fix');
     expect(mapJournalToStep({ type: 'launched' }, steps)).toBe(null);
+  });
+
+  it('maps a phase with several steps by the label prefix, then by the phase', () => {
+    const withBackend = [...steps, 'backend-check', 'api-token', 'backend-support'];
+    expect(mapJournalToStep({ type: 'started', label: 'backend check (attempt 2)', phase: 'Backend' }, withBackend)).toBe('backend-check');
+    expect(mapJournalToStep({ type: 'started', label: 'backend check (attempt 1)', phase: 'Backend' }, steps)).toBe(null);
+    expect(mapJournalToStep({ type: 'started', label: 'prove endpoints', phase: 'Backend' }, withBackend)).toBe('backend-check');
+    expect(mapJournalToStep({ type: 'started', label: 'proofs', phase: 'Proofs' }, [...steps, 'proofs'])).toBe('proofs');
+  });
+});
+
+describe('validateStart', () => {
+  const base = { source: 'jira' as const, input: '', repo: '', devUrl: '', devCommand: '', noDesign: false };
+  it('needs a Jira browse link for the Jira source', () => {
+    expect(validateStart({ ...base, input: 'https://tracker.example.net/browse/NW-42' })).toEqual({ ok: true, args: { ticket: 'https://tracker.example.net/browse/NW-42' } });
+    expect(validateStart({ ...base, input: 'https://github.com/acme/storefront/issues/7' })).toEqual({ ok: false, error: 'Paste a Jira ticket link, like https://yourteam.atlassian.net/browse/KEY-123.' });
+    expect(validateStart({ ...base, input: '  ' })).toEqual({ ok: false, error: 'Paste a Jira ticket link, like https://yourteam.atlassian.net/browse/KEY-123.' });
+  });
+  it('needs a GitHub issue or pull link for the GitHub source', () => {
+    expect(validateStart({ ...base, source: 'github', input: 'https://github.com/acme/storefront/issues/7' })).toEqual({ ok: true, args: { ticket: 'https://github.com/acme/storefront/issues/7' } });
+    expect(validateStart({ ...base, source: 'github', input: 'https://github.com/acme/storefront/pull/9' })).toMatchObject({ ok: true });
+    expect(validateStart({ ...base, source: 'github', input: 'https://github.com/acme/storefront' })).toEqual({ ok: false, error: 'Paste a GitHub issue link, like https://github.com/org/repo/issues/123.' });
+  });
+  it('sends my in-progress for that source and plain text for pasted tickets', () => {
+    expect(validateStart({ ...base, source: 'in-progress', input: 'ignored' })).toEqual({ ok: true, args: { ticket: 'my in-progress' } });
+    expect(validateStart({ ...base, source: 'text', input: 'NW-9 Add export\n\nAC: a CSV downloads' })).toEqual({ ok: true, args: { ticket: 'NW-9 Add export\n\nAC: a CSV downloads' } });
+    expect(validateStart({ ...base, source: 'text', input: ' ' })).toEqual({ ok: false, error: 'Paste the ticket text.' });
+    expect(validateStart({ ...base, source: 'text', input: 'x'.repeat(20001) })).toEqual({ ok: false, error: 'Ticket text is too long (20000 characters max).' });
+  });
+  it('passes the optional fields only when filled', () => {
+    expect(validateStart({ ...base, source: 'in-progress', repo: ' /home/me/code/storefront ', devUrl: 'http://localhost:3000', devCommand: 'npm run dev', noDesign: true })).toEqual({
+      ok: true,
+      args: { ticket: 'my in-progress', repo: '/home/me/code/storefront', devUrl: 'http://localhost:3000', devCommand: 'npm run dev', noDesign: true },
+    });
+    expect(validateStart({ ...base, source: 'in-progress', devUrl: 'localhost:3000' })).toEqual({ ok: false, error: 'Dev server URL must start with http:// or https://.' });
+  });
+});
+
+describe('readDelivery', () => {
+  const delivery = { kind: 'message', to: { name: 'Priya Natarajan', handle: 'priya' }, channel: 'ticket', ticketUrl: 'https://tracker.example.net/browse/NW-57', text: 'Hi Priya, what should History be grouped by?', draftCheck: { pass: true, scores: { tone: 9 }, failures: [], rounds: 1 }, prUrl: null, channelLine: null, nextStep: null };
+  it('reads a well formed delivery and ticket from the result', () => {
+    const result = { status: 'waiting', gate: 'ticket-questions', delivery, ticket: { key: 'NW-57', title: 'Make History easier', url: 'https://tracker.example.net/browse/NW-57', creator: 'Priya Natarajan' } };
+    expect(readDelivery(result)).toEqual(delivery);
+    expect(readTicket(result)).toEqual({ key: 'NW-57', title: 'Make History easier', url: 'https://tracker.example.net/browse/NW-57', creator: 'Priya Natarajan' });
+  });
+  it('fills gaps with nulls and rejects unknown kinds', () => {
+    expect(readDelivery({ delivery: { kind: 'pr', prUrl: 'https://github.com/acme/storefront/pull/9', channelLine: 'NW-42 History groups https://github.com/acme/storefront/pull/9' } })).toEqual({
+      kind: 'pr', to: null, channel: null, ticketUrl: null, text: null, draftCheck: null, prUrl: 'https://github.com/acme/storefront/pull/9', channelLine: 'NW-42 History groups https://github.com/acme/storefront/pull/9', nextStep: null,
+    });
+    expect(readDelivery({ delivery: { kind: 'action', nextStep: 'Refresh the token, then resume.', draftCheck: { pass: false, failures: ['too long'] } } })).toMatchObject({ kind: 'action', nextStep: 'Refresh the token, then resume.', draftCheck: { pass: false, scores: {}, failures: ['too long'], rounds: null } });
+    expect(readDelivery({ delivery: { kind: 'carrier-pigeon' } })).toBe(null);
+    expect(readDelivery({ status: 'done' })).toBe(null);
+    expect(readDelivery(null)).toBe(null);
+    expect(readTicket({ ticket: { key: 'NW-1' } })).toEqual({ key: 'NW-1', title: null, url: null, creator: null });
+    expect(readTicket({})).toBe(null);
+  });
+});
+
+describe('launchedRun', () => {
+  const run = (runId: string, startTime: number): RunSummary => ({ runId, project: 'p', workflowName: 'execute-ticket', status: 'running', startTime, durationMs: null, ticket: null, resultStatus: null, gate: null, totalTokens: null, live: true });
+  it('matches the first run that is new since the launch and not older than it', () => {
+    const launch = { id: 'l1', startedAt: 1_000_000, knownIds: ['wf_old'], pid: 7, logPath: '/data/runs/1.log', ticket: 'my in-progress', exitedAt: null };
+    expect(launchedRun(launch, [run('wf_old', 900_000)])).toBe(null);
+    expect(launchedRun(launch, [run('wf_stale', 800_000)])).toBe(null);
+    expect(launchedRun(launch, [run('wf_new', 1_000_500), run('wf_old', 900_000)])?.runId).toBe('wf_new');
+    expect(launchedRun(launch, [run('wf_clock', 999_000)])?.runId).toBe('wf_clock');
+  });
+
+  it('gives an exited process a grace period for its run file before calling it failed', () => {
+    const launch = { id: 'l1', startedAt: 1_000_000, knownIds: [], pid: 7, logPath: '/data/runs/1.log', ticket: 'my in-progress', exitedAt: null };
+    expect(launchOutcome(launch, { running: true, logTail: '' }, 1_000_000)).toBe('waiting');
+    expect(launchOutcome(launch, { running: false, logTail: 'boom' }, 1_000_000)).toBe('exited');
+    expect(launchOutcome({ ...launch, exitedAt: 1_000_000 }, { running: false, logTail: 'boom' }, 1_004_000)).toBe('exited');
+    expect(launchOutcome({ ...launch, exitedAt: 1_000_000 }, { running: false, logTail: 'boom' }, 1_009_000)).toBe('failed');
+    expect(launchOutcome({ ...launch, exitedAt: 1_000_000 }, { running: true, logTail: '' }, 1_009_000)).toBe('waiting');
   });
 });
 

@@ -993,6 +993,7 @@ body {
 .chain-lg { color: #6b7187; font-weight: 500; text-transform: none; letter-spacing: 0; }
 .chain-runs { background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 0.75rem; max-height: calc(100vh - 160px); overflow: auto; }
 .chain-run-list { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.chain-run-list > li { list-style: none; }
 .chain-run { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.25rem; width: 100%; padding: 0.55rem 0.65rem; border-radius: 7px; border: 1px solid #222736; background: #1a1f2e; cursor: pointer; font-size: 0.8rem; color: #c5c8d0; }
 .chain-run:hover { border-color: #3a4156; }
 .chain-run.active { border-color: #6ea8fe; background: #1d2538; }
@@ -1089,11 +1090,56 @@ body {
 .chain-gate-card h3 { color: #f0b35a; font-size: 0.85rem; margin: 0 0 0.4rem; }
 .chain-gate-card h4 { color: #c5c8d0; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; margin: 0.6rem 0 0.25rem; }
 .chain-question { white-space: pre-wrap; margin: 0; font-size: 0.82rem; color: #e8e2d6; }
-.chain-resume { margin: 0; font-size: 0.74rem; color: #c5c8d0; word-break: break-word; }
 .chain-glossary { margin-top: 1rem; border-top: 1px solid #222736; padding-top: 0.75rem; }
 .chain-glossary-toggle { all: unset; cursor: pointer; font-size: 0.75rem; color: #8fbcff; }
 .chain-glossary-toggle:hover { color: #fff; }
 .chain-glossary dl { margin: 0.6rem 0 0; display: flex; flex-direction: column; gap: 0.45rem; }
 .chain-glossary dt { color: #fff; font-size: 0.78rem; font-weight: 600; }
 .chain-glossary dd { margin: 0; font-size: 0.74rem; color: #8b8fa3; }
+.chain-new { background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 1rem; }
+.chain-new-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.chain-new-body { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.6rem; }
+.chain-seg { display: inline-flex; gap: 2px; padding: 2px; background: #0f1219; border: 1px solid #222736; border-radius: 7px; align-self: flex-start; flex-wrap: wrap; }
+.chain-seg-btn { all: unset; cursor: pointer; padding: 0.3rem 0.75rem; border-radius: 5px; font-size: 0.8rem; color: #8b8fa3; }
+.chain-seg-btn:hover { color: #fff; }
+.chain-seg-btn.active { background: #252a3a; color: #fff; }
+.main-content .chain-field { width: 100%; margin: 0; padding: 0.42rem 0.6rem; font-size: 0.85rem; height: auto; background-color: #13171f; border: 1px solid #2a2f3e; border-radius: 6px; color: #fff; box-sizing: border-box; }
+.main-content .chain-field:focus { border-color: #6ea8fe; outline: none; box-shadow: none; }
+.main-content select.chain-field { padding-right: 2rem; }
+.chain-field-text { min-height: 96px; resize: vertical; font-family: inherit; line-height: 1.45; }
+.chain-new-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
+.chain-new-label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; color: #8b8fa3; margin: 0; }
+.chain-new-profile { max-width: 260px; }
+.chain-advanced { margin: 0; padding: 0; border: none; font-size: 0.8rem; }
+.main-content .chain-advanced > summary { cursor: pointer; color: #8fbcff; font-size: 0.78rem; padding: 0; line-height: 1.4; list-style: none; }
+.main-content .chain-advanced > summary::after { display: none; }
+.main-content .chain-advanced > summary::before { content: '\25B8'; display: inline-block; width: 1em; }
+.main-content .chain-advanced[open] > summary::before { content: '\25BE'; }
+.main-content .chain-advanced > summary:hover { color: #fff; }
+.chain-advanced[open] > summary { margin-bottom: 0.5rem; }
+.chain-advanced .chain-new-row { margin-bottom: 0.5rem; }
+.chain-check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: #c5c8d0; margin: 0; }
+.chain-check input { margin: 0; }
+.chain-new-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.chain-new-actions .btn, .chain-delivery-actions .btn, .chain-run-actions .btn, .chain-new-head .btn { margin: 0; }
+.chain-new-note { margin: 0; }
+.chain-run-pending, .chain-run-failed { cursor: default; }
+.chain-run-failed { border-color: rgba(231, 76, 60, 0.45); }
+.chain-log-tail { margin: 0.2rem 0 0; padding: 0.35rem 0.45rem; background: #0f1219; border: 1px solid #222736; border-radius: 5px; font-size: 0.66rem; line-height: 1.35; white-space: pre-wrap; word-break: break-word; color: #8b8fa3; max-height: 110px; overflow: auto; }
+.chain-run-actions { display: flex; gap: 0.4rem; margin-top: 0.2rem; }
+.chain-delivery { background: rgba(110, 168, 254, 0.08); border: 1px solid rgba(110, 168, 254, 0.4); border-radius: 8px; padding: 0.75rem 0.85rem; margin: 0.5rem 0 0.75rem; }
+.chain-delivery-pr { background: rgba(39, 174, 96, 0.08); border-color: rgba(39, 174, 96, 0.45); }
+.chain-delivery-action { background: rgba(176, 124, 255, 0.08); border-color: rgba(176, 124, 255, 0.45); }
+.chain-delivery-title { color: #8fbcff; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; margin: 0 0 0.35rem; }
+.chain-delivery-pr .chain-delivery-title { color: #5fd38d; }
+.chain-delivery-action .chain-delivery-title { color: #d5c8ff; }
+.chain-delivery-head { color: #fff; font-size: 0.9rem; margin: 0 0 0.4rem; }
+.chain-delivery-text { white-space: pre-wrap; margin: 0 0 0.5rem; padding: 0.5rem 0.6rem; background: #0f1219; border: 1px solid #222736; border-radius: 6px; font-size: 0.82rem; line-height: 1.5; color: #e8e2d6; }
+.chain-delivery-text.mono { font-size: 0.76rem; overflow-wrap: anywhere; }
+.chain-check-pass { color: #5fd38d; margin: 0 0 0.5rem; }
+.chain-check-fail { color: #f08b7f; margin: 0 0 0.5rem; }
+.chain-delivery-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.chain-resume-box { margin-top: 0.7rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.chain-resume-box h4 { color: #c5c8d0; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
+.chain-resume-box .chain-field-text { min-height: 72px; }
 @media (max-width: 1200px) { .chain-layout { grid-template-columns: 220px minmax(0, 1fr); } .chain-inspector { grid-column: 1 / -1; position: static; max-height: none; } }
