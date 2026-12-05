@@ -12,6 +12,7 @@ import GuidesPage from './pages/GuidesPage';
 import ConceptsPage from './pages/ConceptsPage';
 import hippoLogo from './hippo-logo.svg';
 import MapPage from './pages/MapPage';
+import ClaudeChainPage from './pages/ClaudeChainPage';
 import { WelcomeTour } from './components/WelcomeTour';
 
 const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
@@ -41,6 +42,7 @@ export default function App() {
           <NavLink to="/claude" className={navClass}>Claude</NavLink>
           <NavLink to="/cursor" className={navClass}>Cursor</NavLink>
           <NavLink to="/map" className={navClass}>Map</NavLink>
+          <NavLink to="/chain" className={navClass}>Claude Chain</NavLink>
           <NavLink to="/search" className={navClass}>Search</NavLink>
           <div className="section-label">Help</div>
           <NavLink to="/concepts" className={navClass}>Concepts</NavLink>
@@ -58,6 +60,7 @@ export default function App() {
           <Route path="/skills" element={<Navigate to="/map?select=skills" replace />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/map" element={<MapPage />} />
+          <Route path="/chain" element={<ClaudeChainPage />} />
           <Route path="/edit" element={<Editor />} />
           <Route path="/memories/:slug" element={<MemoryBrowser />} />
           <Route path="/concepts" element={<ConceptsPage />} />

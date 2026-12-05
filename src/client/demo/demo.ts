@@ -4,6 +4,8 @@ interface Snapshot {
   inventory: { home: string; projects: { root: string; agentsLink: string; mirror: { state: string }[]; memorySlug: string | null; files: { path: string; kind: string; name: string; description: string; bytes: number; tokens: number; modified: string }[] }[] };
   contents: Record<string, string>;
   alerts: unknown[];
+  workflowRuns: { runId: string }[];
+  workflowRunDetails: { summary: { runId: string } }[];
 }
 
 const snapshot: Snapshot = await (await fetch('./snapshot.json')).json();
@@ -79,6 +81,13 @@ mockIPC((cmd, args) => {
       return false;
     case 'list_guides':
       return [];
+    case 'list_workflow_runs':
+      return snapshot.workflowRuns;
+    case 'get_workflow_run': {
+      const run = snapshot.workflowRunDetails.find(r => r.summary.runId === a.runId);
+      if (!run) throw new Error("That run doesn't exist.");
+      return run;
+    }
     case 'get_map_overrides':
       return structuredClone(overrides);
     case 'set_folder_override': {

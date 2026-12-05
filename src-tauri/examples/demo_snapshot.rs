@@ -14,6 +14,9 @@ fn main() {
         .filter_map(|(path, target)| std::fs::read_to_string(target).ok().map(|c| (path, serde_json::Value::String(c))))
         .collect();
     let alerts = app_lib::util::alerts::current_alerts(&inventory);
-    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts });
+    let projects = home.join(".claude/projects");
+    let runs = app_lib::util::workflow_runs::list(&projects);
+    let run_details: Vec<_> = runs.iter().filter_map(|r| app_lib::util::workflow_runs::get(&projects, &r.run_id).ok()).collect();
+    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details });
     println!("{}", serde_json::to_string(&snapshot).expect("json"));
 }

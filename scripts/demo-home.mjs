@@ -162,4 +162,132 @@ link('.claude-review/skills', path.join(realRoot, '.claude/skills'));
 fs.mkdirSync(path.join(root, `.claude-review/projects/${slug('code/storefront')}`), { recursive: true });
 link(`.claude-review/projects/${slug('code/storefront')}/memory`, path.join(realRoot, mem));
 
+const graphEvent = (kind, langgraph, fields) => `GRAPH ${JSON.stringify({ kind, langgraph, ...fields })}`;
+const workflowGraph = graphEvent('graph', 'compiled StateGraph', {
+  steps: ['fetch', 'review', 'ticket-questions', 'kickoff', 'design', 'setup', 'build', 'verify', 'fix', 'browser-recheck', 'proofs'],
+  connections: [['__start__', 'fetch'], ['fetch', 'review'], ['ticket-questions', 'kickoff'], ['design', 'setup'], ['setup', 'build'], ['build', 'verify'], ['browser-recheck', 'proofs'], ['proofs', '__end__']],
+  routes: [['review', ['kickoff', 'ticket-questions']], ['kickoff', ['design', 'setup']], ['verify', ['fix', 'browser-recheck', 'proofs']], ['fix', ['fix', 'browser-recheck', 'proofs']]],
+  gates: ['pick-ticket', 'pick-repo', 'ticket-questions', 'design'],
+  stepLimit: 30,
+});
+const workflowPhases = [
+  { title: 'Fetch', detail: 'read the ticket, pick the repo' },
+  { title: 'Review', detail: 'ticket review: AC, gaps, questions, readiness' },
+  { title: 'Kickoff', detail: 'AC checklist, open questions, views to shoot' },
+  { title: 'Setup', detail: 'worktree, dev server, before shots' },
+  { title: 'Build', detail: 'failing tests first, then the change' },
+  { title: 'Verify', detail: 'browser test and reviewer pass side by side' },
+  { title: 'Fix', detail: 'fix review findings test first, re-review, loop max 2' },
+  { title: 'Proofs', detail: 'after shots, composites, PR screenshots' },
+];
+const emptyState = { ticket: null, repo: null, review: null, clarifications: [], kickoff: null, setup: null, build: null, browser: null, testData: [], reviewHistory: [], fixRounds: 0, fixedSomething: false, proofs: null, path: [] };
+function workflowLogs(storyline) {
+  let state = { ...emptyState, repo: storyline.repo };
+  const logs = [workflowGraph, graphEvent('run-start', 'thread start', { resume: [], state })];
+  let count = 0;
+  for (const s of storyline.steps) {
+    count++;
+    logs.push(graphEvent('step-start', 'node start', { step: s.step, count }));
+    if (s.branches) {
+      logs.push(graphEvent('fan-out', 'Send', { step: s.step, branches: Object.keys(s.branches) }));
+      for (const [branch, update] of Object.entries(s.branches)) logs.push(graphEvent('fan-in', 'reducer merge of branch update', { step: s.step, branch, update }));
+    }
+    if (s.log) logs.push(s.log);
+    if (s.gate) {
+      logs.push(graphEvent('gate', 'interrupt', { step: s.step, gate: s.gate.gate, question: s.gate.question, extra: s.gate.extra }));
+      return { logs, state };
+    }
+    logs.push(graphEvent('step-finish', 'node finish (stream mode: updates)', { step: s.step, update: s.update }));
+    state = { ...state, ...s.update, reviewHistory: [...state.reviewHistory, ...(s.update.reviewHistory ?? [])], path: [...state.path, s.step] };
+    logs.push(graphEvent('state', 'state after super-step (stream mode: values)', { step: s.step, state }));
+    if (s.route) logs.push(graphEvent('route', 'conditional edge', { step: s.step, next: s.route }));
+    else logs.push(graphEvent('next', 'edge', { step: s.step, next: s.next }));
+  }
+  logs.push(graphEvent('end', 'END reached', { count }));
+  return { logs, state };
+}
+function writeWorkflowRun(session, run) {
+  const { logs, state } = workflowLogs(run.storyline);
+  const agents = run.storyline.steps.flatMap(s => s.agents ?? []);
+  const summary = {
+    runId: run.runId, timestamp: new Date(run.startTime + run.durationMs).toISOString(), taskId: run.taskId, script: '// execute-ticket demo script', scriptPath: path.join(realRoot, '.claude/workflows/execute-ticket.js'),
+    args: run.args, result: run.result(state), agentCount: agents.length, logs, durationMs: run.durationMs,
+    summary: 'Ticket to PR-ready as a state graph: fetch, ticket review, kickoff, setup, test-first build, browser test and reviewer pass in parallel, fix loop, proofs.',
+    workflowName: 'execute-ticket', status: 'completed', startTime: run.startTime, phases: workflowPhases, defaultModel: 'demo-model',
+    workflowProgress: workflowPhases.map((p, i) => ({ type: 'workflow_phase', index: i + 1, title: p.title })), totalTokens: run.totalTokens, totalToolCalls: agents.length * 7,
+  };
+  write(`${session}/workflows/${run.runId}.json`, JSON.stringify(summary, null, 2) + '\n');
+  const journal = [{ type: 'launched' }];
+  agents.forEach((a, i) => {
+    const id = `a${run.runId.slice(-4)}${String(i).padStart(2, '0')}0000000000`;
+    journal.push({ type: 'started', key: `v2:${run.runId}-${i}`, agentId: id, label: a.label, phase: a.phase });
+    if (a.result !== undefined) journal.push({ type: 'result', key: `v2:${run.runId}-${i}`, agentId: id, result: a.result });
+    const metaFile = `${session}/subagents/workflows/${run.runId}/agent-${id}.meta.json`;
+    const startedAt = new Date(run.startTime + i * 3 * 60 * 1000);
+    write(metaFile, JSON.stringify({ agentType: 'workflow-subagent', description: a.label, workflowPhase: a.phase, spawnDepth: 1 }));
+    age(metaFile, startedAt);
+    if (a.result !== undefined) {
+      const transcript = `${session}/subagents/workflows/${run.runId}/agent-${id}.jsonl`;
+      write(transcript, '{"type":"user"}\n');
+      age(transcript, new Date(startedAt.getTime() + (90 + i * 25) * 1000));
+    }
+  });
+  write(`${session}/subagents/workflows/${run.runId}/journal.jsonl`, journal.map(j => JSON.stringify(j)).join('\n') + '\n');
+}
+
+const workflowSession = `.claude/projects/${slug('code/storefront')}/7c1e9d2a-demo-4b3f-8a6e-northwind0001`;
+const ticket42 = { key: 'NW-42', title: 'Group History by day', body: 'The History page is one long list. Group runs by day with a sticky date header so older runs are easier to find.', ac: 'Given more than one day of runs, when I open History, then runs are grouped under Today, Yesterday and dated headers.', designLinks: ['https://design.northwind.example/file/history-groups'], source: 'jira' };
+const review42 = { explicitAc: 'Grouping by day with sticky headers.', implied: 'Empty state when there are no runs.', questions: [], readiness: 'ready', readinessWhy: 'AC and design are both present.', reopenRisk: 'low', clean: true, findings: [] };
+const kickoff42 = { ac: ['Runs grouped under Today, Yesterday and dated headers', 'Headers stay visible while scrolling', 'Empty state unchanged'], isUi: true, hasDesign: true, blockers: [], questions: [], views: ['History with 3 days of runs', 'History empty'] };
+const setup42 = { worktree: path.join(realRoot, 'code/storefront-nw42'), branch: 'nw-42-history-groups', devUrl: 'http://localhost:3000', beforeShots: ['before/history.png', 'before/history-empty.png'] };
+const build42 = { testsAdded: ['groupRunsByDay.test.ts', 'HistoryPage.test.tsx'], sawTestsFail: true, testsPass: true, typecheckPass: true, lintNote: 'clean', acCoverage: ['1 covered', '2 covered', '3 covered'] };
+const browser42 = { checks: ['History shows Today, Yesterday, 12 Nov headers', 'Headers stick on scroll', 'Empty state unchanged'], issues: [] };
+const reviewFindings = { clean: false, findings: ['groupRunsByDay drops runs whose timestamp is midnight exactly'], explicitAc: review42.explicitAc, implied: review42.implied, questions: [], readiness: 'ready', readinessWhy: review42.readinessWhy, reopenRisk: 'low' };
+const reviewClean = { ...reviewFindings, clean: true, findings: [] };
+writeWorkflowRun(workflowSession, {
+  runId: 'wf_nw42done', taskId: 'nw42task', startTime: Date.parse('2026-11-12T14:02:00Z'), durationMs: 41 * 60 * 1000 + 12 * 1000, totalTokens: 412380,
+  args: { ticket: 'https://issues.northwind.example/browse/NW-42', repo: path.join(realRoot, 'code/storefront'), devUrl: 'http://localhost:3000', devCommand: 'npm run dev' },
+  result: s => ({ status: 'done', key: 'NW-42', title: ticket42.title, repo: s.repo, worktree: setup42.worktree, branch: setup42.branch, ac: build42.acCoverage, tests: { added: build42.testsAdded, sawFail: true, pass: true, typecheck: true }, browser: browser42.checks, review: { clean: true, open: [], fixRounds: 1 }, proofs: s.proofs, path: s.path, next: 'Commit and PR?' }),
+  storyline: {
+    repo: path.join(realRoot, 'code/storefront'),
+    steps: [
+      { step: 'fetch', update: { ticket: ticket42, repo: path.join(realRoot, 'code/storefront') }, next: 'review', log: `NW-42: ${ticket42.title} -> code/storefront`, agents: [{ label: 'fetch (jira)', phase: 'Fetch', result: { ...ticket42, repoGuess: 'storefront', candidates: [] } }] },
+      { step: 'review', update: { review: review42 }, route: 'kickoff', log: 'Ticket review: ready (0 questions)', agents: [{ label: 'ticket review', phase: 'Review', result: review42 }] },
+      { step: 'kickoff', update: { kickoff: kickoff42 }, route: 'setup', log: '3 acceptance criteria, 2 views to shoot', agents: [{ label: 'kickoff', phase: 'Kickoff', result: kickoff42 }] },
+      { step: 'setup', update: { setup: setup42 }, next: 'build', agents: [{ label: 'worktree + before shots', phase: 'Setup', result: setup42 }] },
+      { step: 'build', update: { build: build42 }, next: 'verify', agents: [{ label: 'build test-first', phase: 'Build', result: build42 }] },
+      { step: 'verify', branches: { review: { review: reviewFindings, reviewHistory: ['round 0'] }, browser: { browser: browser42 } }, update: { review: reviewFindings, reviewHistory: ['round 0'], browser: browser42 }, route: 'fix', agents: [{ label: 'reviewer pass', phase: 'Verify', result: reviewFindings }, { label: 'browser test', phase: 'Verify', result: browser42 }] },
+      { step: 'fix', update: { review: reviewClean, reviewHistory: ['round 1: 1 finding fixed'], fixRounds: 1, fixedSomething: true }, route: 'browser-recheck', agents: [{ label: 'fix round 1', phase: 'Fix', result: { fixed: ['midnight boundary'] } }, { label: 're-review 1', phase: 'Fix', result: reviewClean }] },
+      { step: 'browser-recheck', update: { browser: browser42 }, next: 'proofs', agents: [{ label: 'browser re-check', phase: 'Fix', result: browser42 }] },
+      { step: 'proofs', update: { proofs: { composites: ['proof/NW-42/history.png'], prShots: ['proof/NW-42/pr/history.png'] } }, next: '__end__', agents: [{ label: 'proofs', phase: 'Proofs', result: { composites: 1, prShots: 1 } }] },
+    ],
+  },
+});
+const ticket57 = { key: 'NW-57', title: 'Make History easier to work with', body: 'History gets long and it is hard to find older runs. It would be nice to make it easier to work with, maybe grouping things.', ac: '', designLinks: [], source: 'jira' };
+const review57 = { explicitAc: 'None. The acceptance criteria section is empty.', implied: 'Grouping runs is only a suggestion; the grouping key is undefined.', questions: ['What should History be grouped by: date, request name, or status?', 'Should older groups be collapsed by default?', 'Is there a design, or should sibling pages set the pattern?'], readiness: 'needs-clarification', readinessWhy: 'No acceptance criteria and no design, so there is nothing concrete to build or verify against.', reopenRisk: 'high', clean: false, findings: [] };
+const question57 = `Ticket NW-57 is needs-clarification: ${review57.readinessWhy}\nQuestions:\n${review57.questions.map(q => `- ${q}`).join('\n')}\nAnswer with the clarifications to build with, or 'proceed' to build the literal ticket.`;
+writeWorkflowRun(workflowSession, {
+  runId: 'wf_nw57wait', taskId: 'nw57task', startTime: Date.parse('2026-11-14T09:30:00Z'), durationMs: 31 * 1000, totalTokens: 80410,
+  args: { ticket: 'https://issues.northwind.example/browse/NW-57', repo: path.join(realRoot, 'code/storefront') },
+  result: s => ({ status: 'waiting', gate: 'ticket-questions', question: question57, options: { readiness: 'needs-clarification', questions: review57.questions }, resumeWith: "Rerun with resumeFromRunId and args.resume = { gate: 'ticket-questions', answer: <your answer> } (keep earlier answers in a list)", path: s.path, ticket: { key: ticket57.key, title: ticket57.title }, review: review57 }),
+  storyline: {
+    repo: path.join(realRoot, 'code/storefront'),
+    steps: [
+      { step: 'fetch', update: { ticket: ticket57, repo: path.join(realRoot, 'code/storefront') }, next: 'review', log: `NW-57: ${ticket57.title} -> code/storefront`, agents: [{ label: 'fetch (jira)', phase: 'Fetch', result: { ...ticket57, repoGuess: 'storefront', candidates: [] } }] },
+      { step: 'review', update: { review: review57 }, route: 'ticket-questions', log: 'Ticket review: needs-clarification (3 questions)', agents: [{ label: 'ticket review', phase: 'Review', result: review57 }] },
+      { step: 'ticket-questions', gate: { gate: 'ticket-questions', question: question57, extra: { readiness: 'needs-clarification', questions: review57.questions } } },
+    ],
+  },
+});
+const liveRun = `${workflowSession}/subagents/workflows/wf_nw61live`;
+write(`${liveRun}/agent-a61live000000000.meta.json`, JSON.stringify({ agentType: 'workflow-subagent', description: 'fetch (jira)', workflowPhase: 'Fetch', spawnDepth: 1 }));
+write(`${liveRun}/agent-a61live000000000.jsonl`, '{"type":"user"}\n');
+write(`${liveRun}/agent-a61live000000001.meta.json`, JSON.stringify({ agentType: 'workflow-subagent', description: 'ticket review', workflowPhase: 'Review', spawnDepth: 1 }));
+write(`${liveRun}/journal.jsonl`, [
+  { type: 'launched' },
+  { type: 'started', key: 'v2:live-0', agentId: 'a61live000000000', label: 'fetch (jira)', phase: 'Fetch' },
+  { type: 'result', key: 'v2:live-0', agentId: 'a61live000000000', result: { key: 'NW-61', title: 'Export History as CSV', body: 'Add an export button.', ac: 'Given runs, when I click Export, then a CSV downloads.', designLinks: [], repoGuess: 'storefront', candidates: [] } },
+  { type: 'started', key: 'v2:live-1', agentId: 'a61live000000001', label: 'ticket review', phase: 'Review' },
+].map(j => JSON.stringify(j)).join('\n') + '\n');
+
 console.log(root);
