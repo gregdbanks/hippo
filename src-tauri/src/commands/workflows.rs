@@ -1,6 +1,6 @@
 use crate::util::paths::{home_dir, projects_dir};
 use crate::util::workflow_launch::{self, LaunchInfo, LaunchStatus, Profile, StartArgs};
-use crate::util::workflow_runs::{get, list, valid_run_id, RunDetail, RunSummary};
+use crate::util::workflow_runs::{get, list, session_of, valid_run_id, RunDetail, RunSummary};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -8,10 +8,10 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|_| "App data folder not found.".to_string())
 }
 
-fn launch(data: &Path, prompt: &str, profile: Option<&str>) -> Result<LaunchInfo, String> {
+fn launch(data: &Path, prompt: &str, session: Option<&str>, profile: Option<&str>) -> Result<LaunchInfo, String> {
     let env = workflow_launch::profile_env(data, profile)?;
     let claude = workflow_launch::resolve_claude()?;
-    workflow_launch::spawn(&claude.path, Some(&claude.shell_path), prompt, &env, &home_dir(), &workflow_launch::new_log_path(data))
+    workflow_launch::spawn(&claude.path, Some(&claude.shell_path), prompt, session, &env, &home_dir(), &workflow_launch::new_log_path(data))
 }
 
 #[tauri::command(async)]
@@ -32,7 +32,7 @@ pub fn get_chain_profiles(app: AppHandle) -> Result<Vec<Profile>, String> {
 #[tauri::command(async)]
 pub fn start_workflow_run(app: AppHandle, args: StartArgs, profile: Option<String>) -> Result<LaunchInfo, String> {
     let json = workflow_launch::start_args_json(&args, &home_dir())?;
-    launch(&data_dir(&app)?, &workflow_launch::start_prompt(&json), profile.as_deref())
+    launch(&data_dir(&app)?, &workflow_launch::start_prompt(&json), None, profile.as_deref())
 }
 
 #[tauri::command(async)]
@@ -42,7 +42,8 @@ pub fn resume_workflow_run(app: AppHandle, run_id: String, gate: String, answer:
     }
     let original = get(&projects_dir(), &run_id)?.args;
     let json = workflow_launch::resume_args_json(&original, &gate, &answer)?;
-    launch(&data_dir(&app)?, &workflow_launch::resume_prompt(&run_id, &json), profile.as_deref())
+    let session = session_of(&projects_dir(), &run_id).ok_or("Can't find the session that started this run.")?;
+    launch(&data_dir(&app)?, &workflow_launch::resume_prompt(&run_id, &json), Some(&session), profile.as_deref())
 }
 
 #[tauri::command(async)]

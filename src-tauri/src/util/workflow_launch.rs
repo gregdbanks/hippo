@@ -146,8 +146,14 @@ pub fn resume_prompt(run_id: &str, args_json: &Value) -> String {
     format!("Resume the saved workflow {WORKFLOW} with the Workflow tool: resumeFromRunId '{run_id}', name '{WORKFLOW}', args {args_json} (the run's original args plus the resume list). Wait for it to finish. Do nothing else.")
 }
 
-pub fn claude_args(prompt: &str) -> Vec<String> {
-    vec!["-p".into(), "--chrome".into(), "--permission-mode".into(), "auto".into(), prompt.to_string()]
+pub fn claude_args(prompt: &str, session: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = vec!["-p".into()];
+    if let Some(id) = session {
+        args.push("--resume".into());
+        args.push(id.into());
+    }
+    args.extend(["--chrome".into(), "--permission-mode".into(), "auto".into(), prompt.to_string()]);
+    args
 }
 
 pub fn resolve_claude() -> Result<ClaudeBinary, String> {
@@ -170,12 +176,12 @@ pub fn new_log_path(data_dir: &Path) -> PathBuf {
     data_dir.join("runs").join(format!("{}.log", chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")))
 }
 
-pub fn spawn(binary: &Path, shell_path: Option<&str>, prompt: &str, env: &BTreeMap<String, String>, cwd: &Path, log_path: &Path) -> Result<LaunchInfo, String> {
+pub fn spawn(binary: &Path, shell_path: Option<&str>, prompt: &str, session: Option<&str>, env: &BTreeMap<String, String>, cwd: &Path, log_path: &Path) -> Result<LaunchInfo, String> {
     if let Some(dir) = log_path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Could not create the log folder: {e}"))?;
     }
     let mut log = fs::File::create(log_path).map_err(|e| format!("Could not create the log file: {e}"))?;
-    let args = claude_args(prompt);
+    let args = claude_args(prompt, session);
     let _ = writeln!(log, "{} {}", binary.display(), args.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>().join(" "));
     let err_log = log.try_clone().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(binary);
@@ -290,7 +296,8 @@ mod tests {
             r#"Resume the saved workflow execute-ticket with the Workflow tool: resumeFromRunId 'wf_abc123', name 'execute-ticket', args {"repo":"/home/me/code/storefront","resume":[{"answer":"Group by day","gate":"ticket-questions"}],"ticket":"my in-progress"} (the run's original args plus the resume list). Wait for it to finish. Do nothing else."#
         );
         let prompt = start_prompt(&json!({ "ticket": "\"; rm -rf ~; echo \"" }));
-        assert_eq!(claude_args(&prompt), vec!["-p", "--chrome", "--permission-mode", "auto", prompt.as_str()]);
+        assert_eq!(claude_args(&prompt, None), vec!["-p", "--chrome", "--permission-mode", "auto", prompt.as_str()]);
+        assert_eq!(claude_args(&prompt, Some("aaaa-1111")), vec!["-p", "--resume", "aaaa-1111", "--chrome", "--permission-mode", "auto", prompt.as_str()]);
     }
 
     #[test]
@@ -312,7 +319,7 @@ mod tests {
         let log = tmp.path().join("data/runs/test.log");
         let mut env = BTreeMap::new();
         env.insert("HIPPO_TEST_VAR".to_string(), "set".to_string());
-        let info = spawn(Path::new("/bin/echo"), Some("/usr/bin:/bin"), "hello 'quoted' prompt", &env, tmp.path(), &log).unwrap();
+        let info = spawn(Path::new("/bin/echo"), Some("/usr/bin:/bin"), "hello 'quoted' prompt", None, &env, tmp.path(), &log).unwrap();
         assert!(info.pid > 0);
         assert_eq!(info.log_path, log.to_string_lossy());
         let mut tries = 0;
@@ -325,7 +332,7 @@ mod tests {
         assert!(st.log_tail.starts_with("/bin/echo \"-p\" \"--chrome\" \"--permission-mode\" \"auto\" \"hello 'quoted' prompt\"\n"));
         assert!(st.log_tail.contains("-p --chrome --permission-mode auto hello 'quoted' prompt"));
         assert_eq!(status(0, &tmp.path().join("missing.log")), LaunchStatus { running: false, log_tail: String::new() });
-        assert!(spawn(Path::new("/nonexistent/claude"), None, "x", &env, tmp.path(), &log).is_err());
+        assert!(spawn(Path::new("/nonexistent/claude"), None, "x", None, &env, tmp.path(), &log).is_err());
     }
 
     #[test]

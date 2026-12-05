@@ -135,6 +135,17 @@ fn scan(projects: &Path) -> Vec<RunFiles> {
     runs
 }
 
+pub fn session_of(projects: &Path, run_id: &str) -> Option<String> {
+    let files = scan(projects).into_iter().find(|r| r.run_id == run_id)?;
+    let session = match (&files.summary, &files.journal_dir) {
+        (Some(summary), _) => summary.parent()?.parent()?,
+        (None, Some(dir)) => dir.parent()?.parent()?.parent()?,
+        _ => return None,
+    };
+    let name = session.file_name()?.to_str()?;
+    name.chars().all(|c| c.is_ascii_hexdigit() || c == '-').then(|| name.to_string())
+}
+
 fn status_from_result(summary: &Value) -> String {
     if summary["status"].as_str() == Some("running") {
         return "running".to_string();
@@ -401,4 +412,13 @@ mod tests {
         assert!(list(&projects).iter().all(|r| r.run_id != "wf_big9"));
         assert!(get(&projects, "wf_big9").is_err());
     }
+
+    #[test]
+    fn a_run_knows_the_session_that_started_it() {
+        let (_tmp, projects) = home();
+        assert_eq!(session_of(&projects, "wf_done1").as_deref(), Some("aaaa-1111"));
+        assert_eq!(session_of(&projects, "wf_wait2").as_deref(), Some("aaaa-1111"));
+        assert_eq!(session_of(&projects, "wf_nope9"), None);
+    }
+
 }
