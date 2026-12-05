@@ -17,6 +17,9 @@ import {
   skillOrigin,
   skillsByCategory,
   sourceLabels,
+  toolId,
+  toolInfos,
+  toolTree,
   visibleIds,
   writeMapView,
   type TreeFolder,
@@ -46,6 +49,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     mirroredFrom: null,
     addedBy: null,
     references: [],
+    uses: [],
     ...over,
   };
 }
@@ -307,7 +311,7 @@ describe('fileSource', () => {
   it('narrows the visible tree to files a predicate keeps', () => {
     const inv = inventory({ claudeGlobal: [file(`${home}/.claude/CLAUDE.md`), file(`${home}/.claude/skills/loose/SKILL.md`)], projects: [project(`${home}/code/shop`, [wand])] });
     const root = buildTree(inv);
-    const ids = visibleIds(root, '', node => node.file.path === wand.path);
+    const ids = visibleIds(root, '', node => node.type === 'file' && node.file.path === wand.path);
     expect(ids?.has(wand.path)).toBe(true);
     expect(ids?.has(`${home}/.claude/CLAUDE.md`)).toBe(false);
     expect(ids?.has(`${home}/.claude/skills/loose/SKILL.md`)).toBe(false);
@@ -335,6 +339,49 @@ describe('skillTree and indexTree', () => {
     expect(nodes.get(smoke)?.type).toBe('file');
     expect(ancestors.get(smoke)).toEqual(['~', '~/.claude', '~/.claude/skills']);
     expect(ancestors.get(`skills/verify/${smoke}`)).toEqual(['skills', 'skills/verify']);
+  });
+});
+
+describe('toolInfos and toolTree', () => {
+  const lint = `${home}/notes-tools/lint_notes.py`;
+  const rules = `${home}/notes-tools/lint-rules.json`;
+  const publish = `${home}/bin/publish.sh`;
+  const skill = `${home}/.claude/skills/notes/SKILL.md`;
+  const use = (path: string, over: Partial<ConfigFile['uses'][number]> = {}) => ({ path, exists: true, kind: 'script' as const, via: null, ...over });
+  const inv = inventory({
+    claudeGlobal: [
+      file(`${home}/.claude/CLAUDE.md`, { uses: [use(lint), use(rules, { kind: 'data', via: lint })] }),
+      file(skill, { uses: [use(lint), use(publish, { exists: false }), use(rules, { kind: 'data', via: lint })] }),
+    ],
+  });
+  const infos = toolInfos(inv);
+  const by = (path: string) => infos.find(i => i.path === path)!;
+
+  it('lists each tool once with who uses it directly and what it reaches through scripts', () => {
+    expect(infos.map(i => i.path)).toEqual([publish, rules, lint]);
+    expect(by(lint)).toMatchObject({ name: 'lint_notes.py', folder: `${home}/notes-tools`, kind: 'script', exists: true, uses: [rules], usedByTools: [] });
+    expect(by(lint).usedBy.map(f => f.path)).toEqual([`${home}/.claude/CLAUDE.md`, skill]);
+    expect(by(rules)).toMatchObject({ kind: 'data', usedBy: [], usedByTools: [lint], uses: [] });
+    expect(by(publish)).toMatchObject({ exists: false, usedByTools: [], uses: [] });
+    expect(by(publish).usedBy.map(f => f.path)).toEqual([skill]);
+  });
+
+  it('groups tools by folder under a Tools root using the same ids as the radial wheel', () => {
+    const tree = toolTree(home, infos);
+    expect(tree.id).toBe('tools');
+    expect(tree.fileCount).toBe(3);
+    expect(tree.children.map(c => c.name)).toEqual(['~/bin', '~/notes-tools']);
+    const folder = tree.children[1];
+    expect(folder.type === 'folder' && folder.children.map(c => c.id)).toEqual([toolId(rules), toolId(lint)]);
+    expect(folder.type === 'folder' && folder.children[0]).toMatchObject({ type: 'tool', name: 'lint-rules.json' });
+    expect(toolTree(home, []).children).toEqual([]);
+  });
+
+  it('keeps a tool visible when its name or one of its users passes the filter', () => {
+    const tree = toolTree(home, infos);
+    expect(visibleIds(tree, 'rules')).toEqual(new Set(['tools', `tools/${home}/notes-tools`, toolId(rules)]));
+    const onlySkillUsers = visibleIds(tree, '', node => node.type === 'tool' && node.tool.usedBy.some(f => f.path === skill));
+    expect(onlySkillUsers).toEqual(new Set(['tools', `tools/${home}/bin`, toolId(publish), `tools/${home}/notes-tools`, toolId(lint)]));
   });
 });
 

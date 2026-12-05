@@ -38,7 +38,24 @@ pub struct ConfigFile {
     pub link_target: Option<String>,
     pub mirrored_from: Option<String>,
     pub references: Vec<Reference>,
+    pub uses: Vec<ToolUse>,
     pub added_by: Option<AddedBy>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum UseKind {
+    Script,
+    Data,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolUse {
+    pub path: String,
+    pub exists: bool,
+    pub kind: UseKind,
+    pub via: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -577,8 +594,75 @@ fn config_file(home: &Path, path: &Path) -> Option<ConfigFile> {
         link_target: std::fs::read_link(path).ok().map(|t| t.to_string_lossy().to_string()),
         mirrored_from: if tool == Tool::Cursor && kind == Kind::Rule { mirrored_source(&content) } else { None },
         references: Vec::new(),
+        uses: Vec::new(),
         added_by: None,
     })
+}
+
+const SCRIPT_EXTS: &[&str] = &[".py", ".sh", ".js", ".mjs", ".ts", ".rb"];
+const DATA_EXTS: &[&str] = &[".json", ".yaml", ".yml", ".toml"];
+const SECRET_WORDS: &[&str] = &["token", "key", "secret", "credentials"];
+const MAX_TOOL_SCAN_BYTES: u64 = 200 * 1024;
+const USES_KINDS: &[Kind] = &[Kind::Skill, Kind::Instructions, Kind::Rule, Kind::Memory, Kind::MemoryIndex];
+
+fn looks_secret(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    name.starts_with(".env") || SECRET_WORDS.iter().any(|w| name.contains(w))
+}
+
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+}
+
+fn tool_kind(path: &Path) -> Option<UseKind> {
+    if ends_with_any(path, SCRIPT_EXTS) {
+        return Some(UseKind::Script);
+    }
+    if ends_with_any(path, DATA_EXTS) {
+        return Some(UseKind::Data);
+    }
+    is_executable(path).then_some(UseKind::Script)
+}
+
+fn tool_paths(home: &Path, content: &str) -> Vec<PathBuf> {
+    use std::sync::OnceLock;
+    static TOKEN: OnceLock<regex::Regex> = OnceLock::new();
+    let re = TOKEN.get_or_init(|| regex::Regex::new(r#"(?m)(?:^|[\s`'"(=])((?:~|\$HOME)?/[\w.@/-]+)"#).expect("valid pattern"));
+    let real_home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    let mut out: Vec<PathBuf> = Vec::new();
+    for cap in re.captures_iter(content) {
+        let text = cap[1].trim_end_matches(['.', ',', ':', ';']);
+        let path = match text.strip_prefix("~/").or_else(|| text.strip_prefix("$HOME/")) {
+            Some(rest) => home.join(rest),
+            None => PathBuf::from(text),
+        };
+        if !(path.starts_with(home) || path.starts_with(&real_home)) || looks_secret(&path) || out.contains(&path) {
+            continue;
+        }
+        out.push(path);
+    }
+    out
+}
+
+fn tool_uses(home: &Path, content: &str, known: &HashMap<PathBuf, (String, Kind)>) -> Vec<ToolUse> {
+    let is_known = |p: &Path| canonical_key(p).map(|k| known.contains_key(&k)).unwrap_or(false);
+    let direct: Vec<(PathBuf, UseKind)> = tool_paths(home, content).into_iter().filter(|p| !is_known(p)).filter_map(|p| tool_kind(&p).map(|k| (p, k))).collect();
+    let mut uses: Vec<ToolUse> = direct.iter().map(|(p, k)| ToolUse { path: p.to_string_lossy().to_string(), exists: p.is_file(), kind: *k, via: None }).collect();
+    for (script, _) in direct.iter().filter(|(p, k)| *k == UseKind::Script && p.is_file()) {
+        if std::fs::metadata(script).map(|m| m.len() >= MAX_TOOL_SCAN_BYTES).unwrap_or(true) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(script) else { continue };
+        for p in tool_paths(home, &text).into_iter().filter(|p| p != script && !is_known(p)) {
+            let Some(kind) = tool_kind(&p) else { continue };
+            let path = p.to_string_lossy().to_string();
+            if !uses.iter().any(|u| u.path == path) {
+                uses.push(ToolUse { path, exists: p.is_file(), kind, via: Some(script.to_string_lossy().to_string()) });
+            }
+        }
+    }
+    uses
 }
 
 fn mirrored_source(content: &str) -> Option<String> {
@@ -715,6 +799,9 @@ fn attach_references(home: &Path, claude_global: &mut [ConfigFile], cursor_globa
             }
         }
         file.references = refs;
+        if USES_KINDS.contains(&file.kind) {
+            file.uses = tool_uses(home, &content, &by_canonical);
+        }
     };
 
     for f in claude_global.iter_mut().chain(cursor_global.iter_mut()) {
@@ -1359,6 +1446,61 @@ mod tests {
             (h.path(".claude-review/projects/-Users-x/memory").as_str(), h.path(".claude/projects/-Users-x/memory").as_str()),
         ]);
         assert!(inv.claude_global.iter().all(|f| !f.path.contains(".claude-review")));
+    }
+
+    #[test]
+    fn skills_list_the_local_tools_they_run() {
+        let h = Home::new();
+        h.write("notes-tools/lint_notes.py", "print('ok')\n");
+        h.write("notes-tools/lint-rules.json", "{}\n");
+        h.write("notes-tools/run", "#!/bin/sh\n");
+        let run = h.root.join("notes-tools/run");
+        std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        h.write("notes-tools/README.md", "# docs\n");
+        h.write(".secrets/api_token.json", "{}\n");
+        h.write(".claude/settings.json", "{}\n");
+        h.write(
+            ".claude/skills/lint/SKILL.md",
+            &format!(
+                "---\nname: lint\ndescription: x\n---\nRun `~/notes-tools/lint_notes.py --type pr draft.txt`, then python3 $HOME/notes-tools/lint-rules.json.\nAlso `~/notes-tools/run`, `~/notes-tools/publish.sh` and `~/notes-tools/README.md`.\nNever `~/.secrets/api_token.json` or `/usr/bin/python3`. Settings in `~/.claude/settings.json`. Glob `src/**/*.ts`.\nAbsolute: {}/notes-tools/lint_notes.py\n",
+                h.root.display()
+            ),
+        );
+        let inv = h.inv();
+        let uses: Vec<(String, bool, UseKind, Option<String>)> =
+            file(&inv.claude_global, "lint/SKILL.md").uses.iter().map(|u| (u.path.clone(), u.exists, u.kind, u.via.clone())).collect();
+        assert_eq!(
+            uses,
+            vec![
+                (h.path("notes-tools/lint_notes.py"), true, UseKind::Script, None),
+                (h.path("notes-tools/lint-rules.json"), true, UseKind::Data, None),
+                (h.path("notes-tools/run"), true, UseKind::Script, None),
+                (h.path("notes-tools/publish.sh"), false, UseKind::Script, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn scripts_reveal_the_home_files_they_read_one_level_deep() {
+        let h = Home::new();
+        h.write("notes-tools/lint_notes.py", "import json\nrules = json.load(open(os.path.expanduser('~/notes-tools/lint-rules.json')))\nsubprocess.run(['$HOME/notes-tools/helper.sh'])\n");
+        h.write("notes-tools/helper.sh", "cat ~/notes-tools/deeper.toml\n");
+        h.write("notes-tools/deeper.toml", "\n");
+        h.write("notes-tools/big.py", &format!("# {}\nopen('~/notes-tools/big-rules.json')\n", "x".repeat(210 * 1024)));
+        h.write("app/CLAUDE.md", "Lint with `~/notes-tools/lint_notes.py` or `~/notes-tools/big.py`.\n");
+        let p = h.project("app");
+        let uses: Vec<(String, bool, Option<String>)> =
+            file(&p.files, "CLAUDE.md").uses.iter().map(|u| (u.path.clone(), u.exists, u.via.clone())).collect();
+        let lint = h.path("notes-tools/lint_notes.py");
+        assert_eq!(
+            uses,
+            vec![
+                (lint.clone(), true, None),
+                (h.path("notes-tools/big.py"), true, None),
+                (h.path("notes-tools/lint-rules.json"), false, Some(lint.clone())),
+                (h.path("notes-tools/helper.sh"), true, Some(lint)),
+            ]
+        );
     }
 
     #[test]

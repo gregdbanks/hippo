@@ -12,6 +12,9 @@ import {
   KIND_WHAT,
   MAP_VIEWS,
   NO_OVERRIDES,
+  USE_ICON,
+  USE_LABEL,
+  USE_WHAT,
   buildTree,
   categoriesWith,
   customLabels,
@@ -24,16 +27,21 @@ import {
   skillsByCategory,
   sourceLabels,
   sourcesByPath,
+  toolId,
+  toolInfos,
+  toolTree,
   visibleIds,
   writeMapView,
   type FileSource,
   type MapView,
   type SkillInfo,
   type SourceFilter,
+  type ToolInfo,
   type TreeFile,
   type TreeFolder,
   type TreeLink,
   type TreeNode,
+  type TreeTool,
 } from '../lib/configmap';
 import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
 import type { ConfigFile, Inventory, Kind, MapOverrides, Project } from '../lib/types';
@@ -43,17 +51,29 @@ type ToolName = 'claude' | 'cursor';
 interface Model {
   files: TreeFolder;
   skills: TreeFolder;
+  tools: TreeFolder;
   nodes: Map<string, TreeNode>;
   ancestors: Map<string, string[]>;
   skillByPath: Map<string, SkillInfo>;
   sourceByPath: Map<string, FileSource>;
+  toolByPath: Map<string, ToolInfo>;
 }
 
 function buildModel(inv: Inventory, overrides: MapOverrides): Model {
   const infos = skillInfos(inv, overrides);
+  const toolList = toolInfos(inv);
   const files = buildTree(inv, overrides);
   const skills = skillTree(skillsByCategory(infos, overrides));
-  return { files, skills, ...indexTree([files, skills]), skillByPath: new Map(infos.map(i => [i.file.path, i])), sourceByPath: sourcesByPath(inv, overrides) };
+  const tools = toolTree(inv.home, toolList);
+  return {
+    files,
+    skills,
+    tools,
+    ...indexTree([files, skills, tools]),
+    skillByPath: new Map(infos.map(i => [i.file.path, i])),
+    sourceByPath: sourcesByPath(inv, overrides),
+    toolByPath: new Map(toolList.map(t => [t.path, t])),
+  };
 }
 
 const ALL: SourceFilter = { kind: 'all' };
@@ -65,16 +85,20 @@ function sourceChips(model: Model): { filter: SourceFilter; label: string }[] {
 }
 
 function visibleWith(model: Model, query: string, filter: SourceFilter): Set<string> | null {
-  const keep = filter.kind === 'all' ? null : (node: TreeFile) => matchesSource(filter, model.skillByPath.get(node.file.path), model.sourceByPath.get(node.file.path) ?? null);
+  const passes = (f: ConfigFile) => matchesSource(filter, model.skillByPath.get(f.path), model.sourceByPath.get(f.path) ?? null);
+  const keep = filter.kind === 'all' ? null : (node: TreeFile | TreeTool) => (node.type === 'file' ? passes(node.file) : node.tool.usedBy.some(passes));
   if (!query.trim() && !keep) return null;
-  return new Set([...(visibleIds(model.files, query, keep) ?? []), ...(visibleIds(model.skills, query, keep) ?? [])]);
+  return new Set([model.files, model.skills, model.tools].flatMap(root => [...(visibleIds(root, query, keep) ?? [])]));
 }
 
 function defaultExpanded(model: Model, selected: string | null): Set<string> {
   const firstLevel = model.files.children.filter((c): c is TreeFolder => c.type === 'folder').map(c => c.id);
   const categories = model.skills.children.map(c => c.id);
-  return new Set([model.files.id, ...firstLevel, model.skills.id, ...categories, ...(model.ancestors.get(selected ?? '') ?? [])]);
+  const toolFolders = model.tools.children.map(c => c.id);
+  return new Set([model.files.id, ...firstLevel, model.skills.id, ...categories, model.tools.id, ...toolFolders, ...(model.ancestors.get(selected ?? '') ?? [])]);
 }
+
+const baseName = (path: string): string => path.split('/').pop() ?? path;
 
 function loadOverrides(set: (o: MapOverrides) => void): () => void {
   let live = true;
@@ -163,6 +187,24 @@ function LinkRow({ node, ctx }: { node: TreeLink; ctx: TreeContext }) {
   );
 }
 
+function ToolRow({ node, ctx }: { node: TreeTool; ctx: TreeContext }) {
+  const t = node.tool;
+  return (
+    <div className={`tree-row ${ctx.selected === node.id ? 'selected' : ''}`} data-node-id={node.id} onClick={() => ctx.select(node.id)}>
+      <span className="tree-chevron leaf" />
+      <span className={`dot dot-${t.exists ? 'ok' : 'over'}`} />
+      <Icon name={USE_ICON[t.kind]} className="kind-tool" />
+      <span className="tree-name">{node.name}</span>
+      {t.uses.length > 0 && <span className="tree-note">reads {t.uses.map(baseName).join(', ')}</span>}
+      <span className="tree-meta">
+        {!t.exists && <span className="badge badge-missing">not found</span>}
+        <span className="badge badge-origin">{USE_LABEL[t.kind].toLowerCase()}</span>
+        <span className="mono">used by {t.usedBy.length + t.usedByTools.length}</span>
+      </span>
+    </div>
+  );
+}
+
 function TreeItems({ nodes, inSkills, ctx }: { nodes: TreeNode[]; inSkills: boolean; ctx: TreeContext }) {
   return (
     <ul>
@@ -171,6 +213,7 @@ function TreeItems({ nodes, inSkills, ctx }: { nodes: TreeNode[]; inSkills: bool
           {node.type === 'folder' && <FolderRow node={node} ctx={ctx} />}
           {node.type === 'file' && <FileRow node={node} inSkills={inSkills} ctx={ctx} />}
           {node.type === 'link' && <LinkRow node={node} ctx={ctx} />}
+          {node.type === 'tool' && <ToolRow node={node} ctx={ctx} />}
           {node.type === 'folder' && ctx.isOpen(node.id) && <TreeItems nodes={node.children} inSkills={inSkills} ctx={ctx} />}
         </li>
       ))}
@@ -190,6 +233,10 @@ function Legend() {
             <div><b>{KIND_LABEL[kind]}</b> <span className="muted">{KIND_WHAT[kind]}</span></div>
           </div>
         ))}
+        <div className="legend-row">
+          <Icon name={USE_ICON.script} className="kind-tool" />
+          <div><b>Tool</b> <span className="muted">A script or data file outside the config that a skill or instruction file points to.</span></div>
+        </div>
       </div>
     </>
   );
@@ -313,6 +360,62 @@ function SkillChips({ files, select, empty }: { files: ConfigFile[]; select: (id
   );
 }
 
+function ToolChip({ tool, home, select }: { tool: { path: string; exists: boolean }; home: string; select: (id: string) => void }) {
+  return (
+    <>
+      <button type="button" className={`chip-button chip-path ${tool.exists ? '' : 'chip-missing'}`} title={tool.path} onClick={() => select(toolId(tool.path))}>{displayPath(home, tool.path)}</button>
+      {!tool.exists && <span className="badge badge-missing">not found</span>}
+    </>
+  );
+}
+
+function UsesTools({ f, home, select }: { f: ConfigFile; home: string; select: (id: string) => void }) {
+  if (f.uses.length === 0) return null;
+  const direct = f.uses.filter(u => u.via === null);
+  return (
+    <div className="detail-section">
+      <h3>Uses tools ({direct.length})</h3>
+      <div className="chips">{direct.map(u => <ToolChip key={u.path} tool={u} home={home} select={select} />)}</div>
+      {f.uses.filter(u => u.via !== null).map(u => (
+        <p key={u.path} className="muted small tool-via">{baseName(u.via ?? '')} reads <ToolChip tool={u} home={home} select={select} /></p>
+      ))}
+    </div>
+  );
+}
+
+function ToolDetail({ node, inv, toolByPath, select }: { node: TreeTool; inv: Inventory; toolByPath: Map<string, ToolInfo>; select: (id: string) => void }) {
+  const t = node.tool;
+  const lookup = (paths: string[]) => paths.map(p => toolByPath.get(p)).filter((x): x is ToolInfo => x !== undefined);
+  const scripts = lookup(t.usedByTools);
+  const reads = lookup(t.uses);
+  return (
+    <>
+      <h2 className="detail-head"><Icon name={USE_ICON[t.kind]} className="kind-tool" />{t.name}</h2>
+      <div className="detail-path">{displayPath(inv.home, t.path)}</div>
+      <div className="chips">
+        <span className="badge badge-origin">{USE_LABEL[t.kind]}</span>
+        {!t.exists && <span className="badge badge-missing">not found</span>}
+      </div>
+      {!t.exists && <div className="issue">Nothing exists at this path. The files below still point to it.</div>}
+      <div className="detail-section">
+        <h3>What it is</h3>
+        <p>{USE_WHAT[t.kind]}</p>
+      </div>
+      <div className="detail-section">
+        <h3>Used by ({t.usedBy.length + scripts.length})</h3>
+        <div className="chips">
+          {t.usedBy.map(f => <button key={f.path} type="button" className="chip-button" onClick={() => select(f.path)}>{f.kind === 'skill' ? `/${f.name}` : f.name}</button>)}
+          {scripts.map(s => <ToolChip key={s.path} tool={s} home={inv.home} select={select} />)}
+        </div>
+      </div>
+      <div className="detail-section">
+        <h3>Uses ({reads.length})</h3>
+        {reads.length === 0 ? <p className="muted small">{t.kind === 'script' ? 'No other home files found in it.' : 'A data file. It does not point anywhere.'}</p> : <div className="chips">{reads.map(r => <ToolChip key={r.path} tool={r} home={inv.home} select={select} />)}</div>}
+      </div>
+    </>
+  );
+}
+
 function SkillLinks({ info, inv, overrides, select }: { info: SkillInfo; inv: Inventory; overrides: MapOverrides; select: (id: string) => void }) {
   const categories = categoriesWith(overrides);
   const category = categories.find(c => c.id === info.category) ?? categories[categories.length - 1];
@@ -379,6 +482,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
       </div>
       {f.issues.map(issue => <div key={issue} className="issue">{issue}</div>)}
       {info && <SkillLinks info={info} inv={inv} overrides={overrides} select={select} />}
+      <UsesTools f={f} home={inv.home} select={select} />
       <div className="detail-section">
         <h3>What it is</h3>
         {f.description && <p>{f.description}</p>}
@@ -468,7 +572,7 @@ export default function MapPage() {
           ))}
         </div>
         <input className="filter-input" type="search" placeholder="Filter by name" value={query} onChange={e => setQuery(e.target.value)} aria-label="Filter by name" />
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills)]))}>Expand all</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)]))}>Expand all</button>
         <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set())}>Collapse all</button>
       </div>
       <div className="source-chips" role="radiogroup" aria-label="Source">
@@ -480,11 +584,12 @@ export default function MapPage() {
 
       <div className="map-layout">
         {activeView === 'radial' ? (
-          <RadialMap home={data.home} files={model.files} skills={model.skills} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
+          <RadialMap home={data.home} files={model.files} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
         ) : (
           <div className="map-tree-panel tree">
             <TreeItems nodes={[model.files]} inSkills={false} ctx={ctx} />
             <TreeItems nodes={[model.skills]} inSkills ctx={ctx} />
+            <TreeItems nodes={[model.tools]} inSkills={false} ctx={ctx} />
           </div>
         )}
         <aside className="map-detail">
@@ -492,6 +597,7 @@ export default function MapPage() {
           {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
           {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} />}
           {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
+          {node?.type === 'tool' && <ToolDetail node={node} inv={data} toolByPath={model.toolByPath} select={select} />}
         </aside>
       </div>
     </>

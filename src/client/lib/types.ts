@@ -39,12 +39,22 @@ export interface ConfigFile {
   linkTarget: string | null;
   mirroredFrom: string | null;
   references: Reference[];
+  uses: ToolUse[];
   addedBy: AddedBy | null;
 }
 
 export interface AddedBy {
   author: string;
   repo: string;
+}
+
+export type UseKind = 'script' | 'data';
+
+export interface ToolUse {
+  path: string;
+  exists: boolean;
+  kind: UseKind;
+  via: string | null;
 }
 
 export type RefKind = 'file' | 'skill';

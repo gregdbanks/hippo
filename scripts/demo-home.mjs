@@ -38,6 +38,7 @@ write('.claude/CLAUDE.md', `# Global rules
 
 - Short. No preamble or recap.
 - Always use \`/investigating-bugs\` before diagnosing a bug.
+- Run \`~/notes-tools/lint_notes.py\` on every draft before showing it.
 `);
 write('.claude/settings.json', JSON.stringify({
   $schema: 'https://json.schemastore.org/claude-code-settings.json',
@@ -59,7 +60,17 @@ const skill = (name, description, body) => write(`.claude/skills/${name}/SKILL.m
 skill('browser-testing', 'Use whenever testing anything a user can see in the storefront or mobile app. Covers the dev server, light and dark mode, phone width and what counts as a real repro.',
   '# Browser testing\n\n- Dev server on port 3000.\n- Check light mode, dark mode, desktop and 390px.\n- Say what was faked (stubbed responses, injected state).');
 skill('writing-prs', 'Use when writing a commit message, PR description or review reply. Covers tone, length and the pre-commit cleanup.',
-  '# Writing PRs\n\n- Review the full diff first.\n- Run the `browser-testing` skill on anything visual before asking to commit.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.');
+  '# Writing PRs\n\n- Review the full diff first.\n- Run the `browser-testing` skill on anything visual before asking to commit.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.\n- Check the description with `~/notes-tools/lint_notes.py --type pr draft.txt`, then post it with `~/notes-tools/publish_notes.sh`.');
+write('notes-tools/lint_notes.py', `#!/usr/bin/env python3
+import json, os, sys
+
+rules = json.load(open(os.path.expanduser('~/notes-tools/lint-rules.json')))
+text = open(sys.argv[-1]).read()
+for rule in rules['banned']:
+    if rule in text:
+        print(f'banned: {rule}')
+`);
+write('notes-tools/lint-rules.json', JSON.stringify({ banned: ['just', 'simply', 'obviously'], maxWords: 80 }, null, 2) + '\n');
 skill('investigating-bugs', 'Use when a bug report says data is missing or wrong. Covers checking the API before the UI and how to state a cause.',
   '# Investigating bugs\n\n1. Call the endpoint and read the real response.\n2. Check dev and prod.\n3. Reproduce in the UI with /browser-testing.\n4. Only say "confirmed" when you traced the cause end to end.');
 write('.claude/skills/synced/4f1c2e7a-demo_9b8d6c5e-demo/release-notes/SKILL.md', '---\nname: release-notes\ndescription: Use when drafting release notes or a changelog entry for a Northwind deploy. Covers tone and what to leave out.\n---\n\n# Release notes\n\n- One line per user-visible change.\n- Link the PR, not the ticket.\n');

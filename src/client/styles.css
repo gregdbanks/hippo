@@ -596,6 +596,11 @@ body {
 .badge-category { display: inline-flex; align-items: center; gap: 0.3rem; background: rgba(176, 124, 255, 0.15); color: #b07cff; }
 .badge-category .ico { width: 12px; height: 12px; }
 .badge-source { background: rgba(234, 179, 8, 0.14); color: #e3c56d; max-width: 22ch; min-width: 4ch; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.kind-tool { color: #e3c56d; }
+.badge-missing { background: rgba(248, 113, 113, 0.15); color: #f87171; }
+.chip-button.chip-path { display: inline-block; max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.chip-button.chip-missing { color: #f87171; outline: 1px solid rgba(248, 113, 113, 0.4); }
+.tool-via { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.3rem; }
 .source-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin: -0.25rem 0 0.75rem; font-size: 0.72rem; color: #666; }
 .source-chips > span { margin-right: 0.2rem; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; }
 .chip-button.active { background: rgba(110, 168, 254, 0.18); color: #fff; outline: 1px solid rgba(110, 168, 254, 0.4); }
@@ -723,6 +728,9 @@ body {
 .radial-dep { fill: none; stroke: #b07cff; stroke-opacity: 0.3; stroke-width: 1.3px; pointer-events: none; transition: stroke-opacity 0.2s, stroke-width 0.2s; }
 .radial-dep.hi { stroke-opacity: 0.95; stroke-width: 2px; }
 .radial-dep.lo { stroke-opacity: 0.06; }
+.radial-dep.tool { stroke: #e3c56d; stroke-dasharray: 4 3; }
+.radial-node.tool .radial-ring { stroke-width: 1.5px; }
+.radial-node.tool.missing .radial-ring { stroke-dasharray: 2 2; }
 .radial-node { cursor: pointer; color: #6ea8fe; }
 .radial-node > * { transition: opacity 0.2s; }
 .radial-node.link { color: #8b8fa3; }

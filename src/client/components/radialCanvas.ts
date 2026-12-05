@@ -96,6 +96,7 @@ const nodeClass = (n: RadialNode, selected: string | null): string => {
   if (n.depth === 0) parts.push('center');
   if (n.node.type === 'file') parts.push(`kind-${n.node.file.kind}`);
   if (n.node.type === 'file' && n.node.copyOf) parts.push('dim');
+  if (n.node.type === 'tool' && !n.node.tool.exists) parts.push('missing');
   if (n.closed) parts.push('closed');
   if (n.open) parts.push('open');
   if (n.id === selected) parts.push('selected');
@@ -288,8 +289,8 @@ function update(c: Controller, scene: RadialScene): void {
 
   const routes = scene.edges.map(e => ({ ...e, route: bundleRoute(layout, e.from, e.to) })).filter((e): e is RadialEdge & { route: RadialNode[] } => e.route !== null);
   const deps = c.deps.selectAll<SVGPathElement, RadialEdge & { route: RadialNode[] }>('path.radial-dep').data(routes, e => `${e.from}>${e.to}`);
-  deps.enter().append('path').attr('class', 'radial-dep').style('opacity', 0)
-    .merge(deps).style('stroke', e => colors.get(e.from) ?? null).attr('d', e => bundle(e.route) ?? '').transition(t).style('opacity', 1);
+  deps.enter().append('path').attr('class', e => `radial-dep ${e.kind}`).style('opacity', 0)
+    .merge(deps).style('stroke', e => (e.kind === 'tool' ? null : colors.get(e.from) ?? null)).attr('d', e => bundle(e.route) ?? '').transition(t).style('opacity', 1);
   deps.exit().remove();
 
   placeLabels(c);

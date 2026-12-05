@@ -1,4 +1,4 @@
-import type { ConfigFile, Inventory, Kind, MapOverrides, Project } from './types';
+import type { ConfigFile, Inventory, Kind, MapOverrides, Project, UseKind } from './types';
 import { displayPath } from './format';
 
 export type IconName =
@@ -179,6 +179,13 @@ export interface TreeLink {
   targetId: string;
 }
 
+export interface TreeTool {
+  type: 'tool';
+  id: string;
+  name: string;
+  tool: ToolInfo;
+}
+
 export interface TreeFolder {
   type: 'folder';
   id: string;
@@ -193,7 +200,7 @@ export interface TreeFolder {
   fileCount: number;
 }
 
-export type TreeNode = TreeFolder | TreeFile | TreeLink;
+export type TreeNode = TreeFolder | TreeFile | TreeLink | TreeTool;
 
 interface FolderSpec {
   name: string;
@@ -360,12 +367,12 @@ export function folderIds(node: TreeFolder): string[] {
   return [node.id, ...node.children.flatMap(c => (c.type === 'folder' ? folderIds(c) : []))];
 }
 
-export function visibleIds(root: TreeFolder, query: string, keep: ((node: TreeFile) => boolean) | null = null): Set<string> | null {
+export function visibleIds(root: TreeFolder, query: string, keep: ((node: TreeFile | TreeTool) => boolean) | null = null): Set<string> | null {
   const q = query.trim().toLowerCase();
   if (!q && !keep) return null;
   const ids = new Set<string>();
   const walk = (node: TreeNode): boolean => {
-    const own = node.name.toLowerCase().includes(q) && (keep === null || (node.type === 'file' && keep(node)));
+    const own = node.name.toLowerCase().includes(q) && (keep === null || ((node.type === 'file' || node.type === 'tool') && keep(node)));
     const kids = node.type === 'folder' ? node.children.map(walk).some(Boolean) : false;
     if (own || kids) ids.add(node.id);
     return own || kids;
@@ -453,6 +460,86 @@ export function skillTree(groups: SkillGroup[]): TreeFolder {
     counts: { skill: total },
     alwaysLoaded: 0,
     fileCount: categories.reduce((n, c) => n + c.fileCount, 0),
+  };
+}
+
+export interface ToolInfo {
+  path: string;
+  name: string;
+  folder: string;
+  kind: UseKind;
+  exists: boolean;
+  usedBy: ConfigFile[];
+  usedByTools: string[];
+  uses: string[];
+}
+
+export const toolId = (path: string): string => `tools/${path}`;
+
+const byPath = <T extends { path: string }>(a: T, b: T) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+export function toolInfos(inv: Inventory): ToolInfo[] {
+  const infos = new Map<string, ToolInfo>();
+  const add = (path: string, kind: UseKind, exists: boolean): ToolInfo => {
+    const found = infos.get(path);
+    if (found) return found;
+    const parts = path.split('/');
+    const info: ToolInfo = { path, name: parts[parts.length - 1], folder: parts.slice(0, -1).join('/'), kind, exists, usedBy: [], usedByTools: [], uses: [] };
+    infos.set(path, info);
+    return info;
+  };
+  for (const f of everyFile(inv)) {
+    for (const u of f.uses) {
+      const info = add(u.path, u.kind, u.exists);
+      if (u.via === null) {
+        if (!info.usedBy.includes(f)) info.usedBy.push(f);
+      } else {
+        if (!info.usedByTools.includes(u.via)) info.usedByTools.push(u.via);
+        const script = infos.get(u.via);
+        if (script && !script.uses.includes(u.path)) script.uses.push(u.path);
+      }
+    }
+  }
+  return [...infos.values()].sort(byPath);
+}
+
+export const USE_WHAT: Record<UseKind, string> = {
+  script: 'A script that a skill or instruction file tells Claude to run.',
+  data: 'A data file that a script or skill reads.',
+};
+
+export const USE_LABEL: Record<UseKind, string> = { script: 'Script', data: 'Data file' };
+
+export const USE_ICON: Record<UseKind, IconName> = { script: 'code', data: 'file' };
+
+export function toolTree(home: string, infos: ToolInfo[]): TreeFolder {
+  const folders = new Map<string, ToolInfo[]>();
+  for (const info of infos) folders.set(info.folder, [...(folders.get(info.folder) ?? []), info]);
+  const children: TreeFolder[] = [...folders.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([folder, tools]) => ({
+    type: 'folder',
+    id: toolId(folder),
+    name: displayPath(home, folder),
+    path: null,
+    icon: 'folder',
+    blurb: `${tools.length} ${tools.length === 1 ? 'tool' : 'tools'} in this folder.`,
+    project: null,
+    children: [...tools].sort(byPath).map<TreeTool>(t => ({ type: 'tool', id: toolId(t.path), name: t.name, tool: t })),
+    counts: {},
+    alwaysLoaded: 0,
+    fileCount: tools.length,
+  }));
+  return {
+    type: 'folder',
+    id: 'tools',
+    name: 'Tools',
+    path: null,
+    icon: 'cog',
+    blurb: 'Scripts and data files that skills, instructions and memories point to.',
+    project: null,
+    children,
+    counts: {},
+    alwaysLoaded: 0,
+    fileCount: infos.length,
   };
 }
 

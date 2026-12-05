@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigFile } from '../types';
-import type { SkillInfo, TreeFile, TreeFolder } from '../configmap';
+import type { SkillInfo, ToolInfo, TreeFile, TreeFolder, TreeTool } from '../configmap';
+import { toolId } from '../configmap';
 import type { RadialNode } from '../radial';
 import {
   bundleRoute,
@@ -15,7 +16,9 @@ import {
   sideLabels,
   skillEdges,
   toXY,
+  toolEdges,
   truncateLabel,
+  withToolRing,
 } from '../radial';
 
 function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
@@ -38,6 +41,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     mirroredFrom: null,
     addedBy: null,
     references: [],
+    uses: [],
     ...over,
   };
 }
@@ -244,9 +248,34 @@ describe('skill wheel', () => {
 
   it('turns skill calls into edges between wheel nodes and drops calls to skills not on the wheel', () => {
     expect(skillEdges(skills, byPath)).toEqual([
-      { from: `skills/ship/${a}`, to: `skills/ship/${b}` },
-      { from: `skills/ship/${a}`, to: `skills/verify/${c}` },
+      { from: `skills/ship/${a}`, to: `skills/ship/${b}`, kind: 'call' },
+      { from: `skills/ship/${a}`, to: `skills/verify/${c}`, kind: 'call' },
     ]);
+  });
+
+  const lint = '/h/notes-tools/lint_notes.py';
+  const rules = '/h/notes-tools/lint-rules.json';
+  const toolInfo = (path: string, over: Partial<ToolInfo> = {}): ToolInfo => ({ path, name: path.split('/').pop() ?? path, folder: '/h/notes-tools', kind: 'script', exists: true, usedBy: [], usedByTools: [], uses: [], ...over });
+  const toolLeaf = (info: ToolInfo): TreeTool => ({ type: 'tool', id: toolId(info.path), name: info.name, tool: info });
+  const tools: TreeFolder = { ...folder('tools', [{ ...folder('tools//h/notes-tools', [toolLeaf(toolInfo(rules, { kind: 'data' })), toolLeaf(toolInfo(lint, { uses: [rules] }))]), path: null }]), path: null, fileCount: 2 };
+  const skillsUsingTools: TreeFolder = { ...skills, children: [{ ...folder('skills/ship', [{ ...skillFile(a), file: file(a, { kind: 'skill', uses: [{ path: lint, exists: true, kind: 'script', via: null }, { path: rules, exists: true, kind: 'data', via: lint }, { path: '/h/elsewhere.sh', exists: false, kind: 'script', via: null }] }) }]), path: null }] };
+
+  it('adds the tools as one flat outer group on the skills wheel', () => {
+    const wheel = withToolRing(skillsUsingTools, tools);
+    expect(wheel.children.map(c => c.id)).toEqual(['skills/ship', 'tools']);
+    const ring = wheel.children[1];
+    expect(ring.type === 'folder' && ring.children.map(c => c.id)).toEqual([toolId(rules), toolId(lint)]);
+    expect(withToolRing(skills, { ...tools, children: [] })).toBe(skills);
+  });
+
+  it('draws tool arcs from a skill to the tools it uses directly and from a script to what it reads', () => {
+    expect(toolEdges(skillsUsingTools, [toolInfo(rules, { kind: 'data' }), toolInfo(lint, { uses: [rules] })])).toEqual([
+      { from: `skills/ship/${a}`, to: toolId(lint), kind: 'tool' },
+      { from: `skills/ship/${a}`, to: toolId('/h/elsewhere.sh'), kind: 'tool' },
+      { from: toolId(lint), to: toolId(rules), kind: 'tool' },
+    ]);
+    const layout = layoutRadial(withToolRing(skillsUsingTools, tools), all, all);
+    expect(bundleRoute(layout, `skills/ship/${a}`, toolId(lint))?.map(n => n.id)).toEqual([`skills/ship/${a}`, 'skills/ship', 'skills', 'tools', toolId(lint)]);
   });
 
   it('routes an edge through the shared ancestors so arcs bundle', () => {

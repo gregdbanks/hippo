@@ -1,4 +1,4 @@
-import type { SkillInfo, TreeFile, TreeFolder, TreeNode } from './configmap';
+import { toolId, type SkillInfo, type ToolInfo, type TreeFile, type TreeFolder, type TreeNode, type TreeTool } from './configmap';
 
 export interface Polar {
   angle: number;
@@ -30,6 +30,7 @@ export interface LayoutOptions {
 export interface RadialEdge {
   from: string;
   to: string;
+  kind: 'call' | 'tool';
 }
 
 const DEFAULT_LAYOUT: LayoutOptions = { ring: 150, minArc: 20 };
@@ -230,8 +231,24 @@ export function skillEdges(skills: TreeFolder, skillByPath: Map<string, SkillInf
     (skillByPath.get(f.file.path)?.calls ?? [])
       .map(call => idByPath.get(call.path))
       .filter((to): to is string => to !== undefined)
-      .map(to => ({ from: f.id, to })),
+      .map(to => ({ from: f.id, to, kind: 'call' as const })),
   );
+}
+
+function wheelTools(root: TreeFolder): TreeTool[] {
+  return root.children.flatMap(c => (c.type === 'folder' ? wheelTools(c) : c.type === 'tool' ? [c] : []));
+}
+
+export function withToolRing(skills: TreeFolder, tools: TreeFolder): TreeFolder {
+  const leaves = wheelTools(tools);
+  if (leaves.length === 0) return skills;
+  return { ...skills, children: [...skills.children, { ...tools, children: leaves }] };
+}
+
+export function toolEdges(skills: TreeFolder, tools: ToolInfo[]): RadialEdge[] {
+  const fromSkills = wheelFiles(skills).flatMap(f => f.file.uses.filter(u => u.via === null).map(u => ({ from: f.id, to: toolId(u.path), kind: 'tool' as const })));
+  const fromScripts = tools.flatMap(t => t.uses.map(path => ({ from: toolId(t.path), to: toolId(path), kind: 'tool' as const })));
+  return [...fromSkills, ...fromScripts];
 }
 
 function chain(layout: RadialLayout, id: string): RadialNode[] {
@@ -253,6 +270,9 @@ export function bundleRoute(layout: RadialLayout, from: string, to: string): Rad
 export const CATEGORY_COLORS = ['#6ea8fe', '#2ec4b6', '#f472b6', '#f9a8d4', '#fbbf24', '#b07cff', '#9aa3b5', '#27ae60', '#fb923c'];
 
 export const categoryColor = (index: number): string => CATEGORY_COLORS[index % CATEGORY_COLORS.length];
+
+export const TOOL_COLOR = '#e3c56d';
+export const MISSING_COLOR = '#f87171';
 
 export function panToShow(point: { x: number; y: number }, view: { k: number; x: number; y: number }, width: number, height: number, margin: number): { x: number; y: number } | null {
   const sx = view.k * point.x + view.x;
