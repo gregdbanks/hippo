@@ -48,7 +48,9 @@ import {
 } from '../lib/configmap';
 import { ALL_BANDS, type BandId } from '../lib/layers';
 import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
-import type { ConfigFile, Inventory, Kind, MapOverrides, Project } from '../lib/types';
+import { isMarkdownPath, previewLines, splitFrontmatter } from '../lib/contents';
+import { renderMarkdown } from '../lib/markdown';
+import type { ConfigFile, FileData, Inventory, Kind, MapOverrides, Project } from '../lib/types';
 
 type ToolName = 'claude' | 'cursor';
 
@@ -472,6 +474,47 @@ function FileSourceSection({ f, source, overrides, setOverrides }: { f: ConfigFi
   );
 }
 
+type ContentsState = { status: 'loading' } | { status: 'ok'; text: string } | { status: 'error'; message: string };
+
+function loadContents(path: string, set: (s: ContentsState) => void): () => void {
+  let live = true;
+  invoke<FileData>('read_file', { path })
+    .then(f => { if (live) set({ status: 'ok', text: f.content }); })
+    .catch((err: unknown) => { if (live) set({ status: 'error', message: err instanceof Error ? err.message : String(err) }); });
+  return () => { live = false; };
+}
+
+function ContentsBody({ path, text, showAll }: { path: string; text: string; showAll: boolean }) {
+  const preview = showAll ? { text, hidden: 0 } : previewLines(text);
+  if (isMarkdownPath(path)) return <div className="guide file-contents-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.text) }} />;
+  return <pre className="file-contents-pre">{preview.text}</pre>;
+}
+
+function FileContents({ f }: { f: ConfigFile }) {
+  const [state, setState] = useState<ContentsState>({ status: 'loading' });
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => loadContents(f.path, setState), [f.path]);
+  const split = state.status === 'ok' ? splitFrontmatter(state.text) : null;
+  const hidden = split ? previewLines(split.body).hidden : 0;
+  return (
+    <div className="detail-section file-contents">
+      <div className="contents-head">
+        <h3>Contents</h3>
+        <Link className="btn btn-ghost btn-small" to={editorLink(f.path)}>Open in editor</Link>
+      </div>
+      {state.status === 'loading' && <p className="muted small">Loading...</p>}
+      {state.status === 'error' && <p className="small text-warn">Couldn't read this file: {state.message}</p>}
+      {split && split.description && split.description !== f.description && <p className="muted small">{split.description}</p>}
+      {split && (split.body.trim() ? <ContentsBody path={f.path} text={split.body} showAll={showAll} /> : <p className="muted small">Empty file.</p>)}
+      {hidden > 0 && (
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => setShowAll(v => !v)}>
+          {showAll ? 'Show less' : `Show all (${hidden} more lines)`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, sourceByPath }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo>; sourceByPath: Map<string, FileSource> }) {
   const f = node.file;
   const info = skillByPath.get(f.path);
@@ -487,6 +530,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
         {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
       </div>
       {f.issues.map(issue => <div key={issue} className="issue">{issue}</div>)}
+      <FileContents key={f.path} f={f} />
       {info && <SkillLinks info={info} inv={inv} overrides={overrides} select={select} />}
       <UsesTools f={f} home={inv.home} select={select} />
       <div className="detail-section">

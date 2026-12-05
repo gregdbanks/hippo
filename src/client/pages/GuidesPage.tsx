@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Marked } from 'marked';
+import { renderMarkdown } from '../lib/markdown';
 
 interface GuideInfo {
   id: string;
   title: string;
   updated: string;
 }
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c));
-const markdown = new Marked({ renderer: { html: token => escapeHtml(token.text) } });
 
 export default function GuidesPage() {
   const [guides, setGuides] = useState<GuideInfo[] | null>(null);
@@ -28,7 +25,7 @@ export default function GuidesPage() {
     invoke<string>('read_guide', { id: selected }).then(setBody).catch(e => setError(String(e)));
   }, [selected]);
 
-  const html = useMemo(() => markdown.parse(body, { async: false }) as string, [body]);
+  const html = useMemo(() => renderMarkdown(body), [body]);
 
   return (
     <>

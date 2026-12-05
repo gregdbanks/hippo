@@ -635,6 +635,25 @@ body {
 .map-detail select { margin: 0; padding: 0.3rem 0.5rem; font-size: 0.82rem; height: auto; }
 .map-detail .gauge { padding: 0.5rem 0.75rem; margin-bottom: 0.5rem; }
 .map-detail .session-items { font-size: 0.78rem; }
+.contents-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
+.contents-head h3 { margin: 0; }
+.contents-head .btn { padding: 0.15rem 0.5rem; font-size: 0.7rem; }
+.file-contents-pre { margin: 0 0 0.4rem; padding: 0.6rem; font-size: 0.72rem; line-height: 1.45; background: #13171f; border: 1px solid #2a2f3e; border-radius: 4px; overflow-x: auto; white-space: pre; }
+.file-contents-md { font-size: 0.8rem; line-height: 1.5; max-width: none; padding: 0.6rem 0.75rem; background: #13171f; border: 1px solid #2a2f3e; border-radius: 4px; overflow-wrap: anywhere; margin-bottom: 0.4rem; }
+.file-contents-md h1 { font-size: 1rem; margin: 0 0 0.5rem; }
+.file-contents-md h2 { font-size: 0.9rem; margin: 0.9rem 0 0.4rem; }
+.file-contents-md h3, .file-contents-md h4 { font-size: 0.82rem; margin: 0.7rem 0 0.3rem; color: #fff; }
+.file-contents-md p, .file-contents-md ul, .file-contents-md ol { margin: 0 0 0.5rem; }
+.file-contents-md ul, .file-contents-md ol { padding-left: 1.1rem; }
+.file-contents-md li { display: list-item; list-style: disc; padding: 0; margin: 0 0 0.2rem; }
+.file-contents-md ol li { list-style: decimal; }
+.file-contents-md li::marker { color: #8b8fa3; }
+.file-contents-md pre { margin: 0 0 0.5rem; padding: 0.5rem 0.6rem; font-size: 0.72rem; background: #0f1218; overflow-x: auto; white-space: pre; }
+.file-contents-md pre > code { padding: 0; background: none; }
+.file-contents-md code { font-size: 0.74rem; }
+.file-contents-md table { font-size: 0.74rem; }
+.file-contents-md > :last-child { margin-bottom: 0; }
+.file-contents .btn-ghost { margin-top: 0.2rem; }
 .map-tools { display: flex; gap: 0.3rem; margin-bottom: 0.4rem; }
 .map-tools .btn.active { background: #252a3a; color: #fff; }
 .map-total { font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
