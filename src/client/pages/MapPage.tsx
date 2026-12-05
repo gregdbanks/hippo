@@ -5,6 +5,7 @@ import { useInventory } from '../hooks/useInventory';
 import { Gauge } from '../components/Gauge';
 import { FOLDER_ICONS, Icon } from '../components/Icons';
 import { NewFileButtons } from '../components/NewFileForm';
+import { LayersMap } from '../components/LayersMap';
 import { RadialMap } from '../components/RadialMap';
 import { ReferencesPanel } from '../components/ReferencesPanel';
 import {
@@ -43,6 +44,7 @@ import {
   type TreeNode,
   type TreeTool,
 } from '../lib/configmap';
+import { ALL_BANDS, type BandId } from '../lib/layers';
 import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
 import type { ConfigFile, Inventory, Kind, MapOverrides, Project } from '../lib/types';
 
@@ -518,6 +520,7 @@ export default function MapPage() {
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [selected, setSelected] = useState<string | null>(params.get('select'));
   const [tool, setTool] = useState<ToolName>('claude');
+  const [openBands, setOpenBands] = useState<Set<BandId>>(() => new Set<BandId>(['always', 'project', 'event']));
 
   const wanted = params.get('select');
   useEffect(() => loadOverrides(setOverrides), []);
@@ -544,6 +547,14 @@ export default function MapPage() {
     else next.add(id);
     setExpanded(next);
   };
+  const toggleBand = (id: BandId) => {
+    const next = new Set(openBands);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setOpenBands(next);
+  };
+  const expandAll = () => (activeView === 'layers' ? setOpenBands(new Set(ALL_BANDS)) : setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)])));
+  const collapseAll = () => (activeView === 'layers' ? setOpenBands(new Set()) : setExpanded(new Set()));
   const ctx: TreeContext = {
     home: data.home,
     selected,
@@ -572,8 +583,8 @@ export default function MapPage() {
           ))}
         </div>
         <input className="filter-input" type="search" placeholder="Filter by name" value={query} onChange={e => setQuery(e.target.value)} aria-label="Filter by name" />
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)]))}>Expand all</button>
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => setExpanded(new Set())}>Collapse all</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={expandAll}>Expand all</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={collapseAll}>Collapse all</button>
       </div>
       <div className="source-chips" role="radiogroup" aria-label="Source">
         <span>Source</span>
@@ -583,7 +594,9 @@ export default function MapPage() {
       </div>
 
       <div className="map-layout">
-        {activeView === 'radial' ? (
+        {activeView === 'layers' ? (
+          <LayersMap inv={data} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} tool={tool} setTool={setTool} openBands={openBands} toggleBand={toggleBand} />
+        ) : activeView === 'radial' ? (
           <RadialMap home={data.home} files={model.files} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
         ) : (
           <div className="map-tree-panel tree">

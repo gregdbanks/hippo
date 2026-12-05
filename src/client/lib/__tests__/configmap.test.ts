@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConfigFile, Inventory, MapOverrides, Project } from '../types';
 import {
   CATEGORIES,
+  MAP_VIEWS,
   NO_OVERRIDES,
   buildTree,
   categoriesWith,
@@ -397,5 +398,9 @@ describe('map view preference', () => {
     const broken = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
     expect(readMapView(broken)).toBe('tree');
     expect(() => writeMapView(broken, 'tree')).not.toThrow();
+  });
+
+  it('has tree, radial and layers ready', () => {
+    expect(MAP_VIEWS.filter(v => v.ready).map(v => v.id)).toEqual(['tree', 'radial', 'layers']);
   });
 });
