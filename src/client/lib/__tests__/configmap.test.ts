@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { ConfigFile, Inventory, MapOverrides, Project } from '../types';
+import type { ConfigFile, InstalledPlugin, Inventory, MapOverrides, Project } from '../types';
 import {
   CATEGORIES,
   MAP_VIEWS,
   NO_OVERRIDES,
+  ORIGIN_LABEL,
   buildTree,
   categoriesWith,
   categorize,
@@ -12,6 +13,7 @@ import {
   folderIds,
   indexTree,
   matchesSource,
+  pluginCard,
   readMapView,
   skillTree,
   skillInfos,
@@ -73,7 +75,7 @@ function project(root: string, files: ConfigFile[], over: Partial<Project> = {})
 }
 
 function inventory(over: Partial<Inventory> = {}): Inventory {
-  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, ...over };
+  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], ...over };
 }
 
 const skillRef = (path: string) => ({ label: path.split('/').slice(-2)[0], path, kind: 'skill' as const });
@@ -280,20 +282,36 @@ describe('fileSource', () => {
   const labelled: MapOverrides = { ...NO_OVERRIDES, sources: { [`${home}/code`]: 'Team kit', [`${home}/code/shop`]: 'Shop crew' }, skillSources: { wand: 'Mina (kit #7)' } };
 
   it('names the git author when nothing else labels the file', () => {
-    expect(fileSource(wand, NO_OVERRIDES)).toEqual({ label: 'Mina Okafor', note: 'added by Mina Okafor in shop' });
-    expect(fileSource(file(`${home}/.claude/skills/loose/SKILL.md`), NO_OVERRIDES)).toBeNull();
+    expect(fileSource(wand, NO_OVERRIDES, home)).toEqual({ label: 'Mina Okafor', note: 'added by Mina Okafor in shop' });
+    expect(fileSource(file(`${home}/.claude/skills/loose/SKILL.md`), NO_OVERRIDES, home)).toBeNull();
   });
 
   it('prefers a skill label, then the longest whole-folder prefix', () => {
-    expect(fileSource(wand, labelled)).toEqual({ label: 'Mina (kit #7)', note: 'Mina (kit #7)' });
-    expect(fileSource(wand, { ...labelled, skillSources: {} })?.label).toBe('Shop crew');
-    expect(fileSource(file(`${home}/code/other/.claude/rules/a.md`, { kind: 'rule' }), labelled)?.label).toBe('Team kit');
-    expect(fileSource(file(`${home}/codex/.claude/rules/a.md`, { kind: 'rule' }), labelled)).toBeNull();
-    expect(fileSource(file(`${home}/code/CLAUDE.md`), labelled)).toBeNull();
+    expect(fileSource(wand, labelled, home)).toEqual({ label: 'Mina (kit #7)', note: 'Mina (kit #7)' });
+    expect(fileSource(wand, { ...labelled, skillSources: {} }, home)?.label).toBe('Shop crew');
+    expect(fileSource(file(`${home}/code/other/.claude/rules/a.md`, { kind: 'rule' }), labelled, home)?.label).toBe('Team kit');
+    expect(fileSource(file(`${home}/codex/.claude/rules/a.md`, { kind: 'rule' }), labelled, home)).toBeNull();
+    expect(fileSource(file(`${home}/code/CLAUDE.md`), labelled, home)).toBeNull();
+  });
+
+  it('labels plugin and synced skills by default, under any private label', () => {
+    const brush = file(`${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`, { addedBy: { author: 'Mina Okafor', repo: 'paint' } });
+    const morning = file(`${home}/.claude/skills/synced/abc_def/morning/SKILL.md`);
+    expect(fileSource(brush, NO_OVERRIDES, home)).toEqual({ label: 'Paint plugin', note: 'from the paint plugin' });
+    expect(fileSource(file(`${home}/.claude/plugins/cache/official/color-kit/1.0.0/skills/brush/SKILL.md`), NO_OVERRIDES, home)?.label).toBe('Color Kit plugin');
+    expect(fileSource(morning, NO_OVERRIDES, home)).toEqual({ label: 'Anthropic (synced)', note: 'synced from claude.ai' });
+    expect(fileSource(brush, { ...NO_OVERRIDES, skillSources: { brush: 'Mina' } }, home)?.label).toBe('Mina');
+    expect(fileSource(brush, { ...NO_OVERRIDES, sources: { [`${home}/.claude/plugins/cache/official`]: 'Platform team' } }, home)?.label).toBe('Platform team');
+    expect(fileSource(file(`${home}/.claude/skills/loose/SKILL.md`), NO_OVERRIDES, home)).toBeNull();
+  });
+
+  it('shows personal skills as Mine', () => {
+    expect(ORIGIN_LABEL.personal).toBe('Mine');
+    expect(ORIGIN_LABEL.synced).toBe('synced');
   });
 
   it('lists distinct labels for chips and suggestions', () => {
-    const sources = new Map([[wand.path, fileSource(wand, labelled)!], ['x', { label: 'Team kit', note: '' }], ['y', { label: 'Team kit', note: '' }]]);
+    const sources = new Map([[wand.path, fileSource(wand, labelled, home)!], ['x', { label: 'Team kit', note: '' }], ['y', { label: 'Team kit', note: '' }]]);
     expect(sourceLabels(sources)).toEqual(['Mina (kit #7)', 'Team kit']);
     expect(customLabels(labelled)).toEqual(['Mina (kit #7)', 'Shop crew', 'Team kit']);
   });
@@ -301,12 +319,12 @@ describe('fileSource', () => {
   it('matches files against the source filter', () => {
     const mine = skillInfos(inventory({ claudeGlobal: [file(`${home}/.claude/skills/loose/SKILL.md`)] }))[0];
     const shared = skillInfos(inventory({ projects: [project(`${home}/code/shop`, [wand])] }))[0];
-    expect(matchesSource({ kind: 'all' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(true);
+    expect(matchesSource({ kind: 'all' }, shared, fileSource(wand, NO_OVERRIDES, home))).toBe(true);
     expect(matchesSource({ kind: 'mine' }, mine, null)).toBe(true);
-    expect(matchesSource({ kind: 'mine' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(false);
+    expect(matchesSource({ kind: 'mine' }, shared, fileSource(wand, NO_OVERRIDES, home))).toBe(false);
     expect(matchesSource({ kind: 'mine' }, undefined, null)).toBe(false);
-    expect(matchesSource({ kind: 'label', label: 'Mina Okafor' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(true);
-    expect(matchesSource({ kind: 'label', label: 'Team kit' }, shared, fileSource(wand, NO_OVERRIDES))).toBe(false);
+    expect(matchesSource({ kind: 'label', label: 'Mina Okafor' }, shared, fileSource(wand, NO_OVERRIDES, home))).toBe(true);
+    expect(matchesSource({ kind: 'label', label: 'Team kit' }, shared, fileSource(wand, NO_OVERRIDES, home))).toBe(false);
   });
 
   it('narrows the visible tree to files a predicate keeps', () => {
@@ -317,6 +335,25 @@ describe('fileSource', () => {
     expect(ids?.has(`${home}/.claude/CLAUDE.md`)).toBe(false);
     expect(ids?.has(`${home}/.claude/skills/loose/SKILL.md`)).toBe(false);
     expect(ids?.has(root.id)).toBe(true);
+  });
+});
+
+describe('pluginCard', () => {
+  const root = `${home}/.claude/plugins/cache/official/paint/2.0.0`;
+  const paint: InstalledPlugin = { id: 'paint@official', installPath: root, version: '2.0.0', installedAt: '2026-11-02T10:00:00.000Z', scope: 'user' };
+  const inv = inventory({
+    claudeGlobal: [file(`${root}/skills/brush/SKILL.md`), file(`${root}/skills/roller/SKILL.md`), file(`${home}/.claude/skills/loose/SKILL.md`)],
+    plugins: [paint, { id: 'bare@official', installPath: '/nowhere', version: null, installedAt: null, scope: null }],
+  });
+  const infos = skillInfos(inv);
+
+  it('describes the plugin a skill came from and how many skills it brings', () => {
+    expect(pluginCard(inv, infos, infos[0])).toEqual({ name: 'Paint plugin', marketplace: 'official', version: '2.0.0', installedAt: '2026-11-02T10:00:00.000Z', scope: 'user', skills: 2 });
+  });
+
+  it('is null for skills outside an installed plugin', () => {
+    expect(pluginCard(inv, infos, infos[2])).toBeNull();
+    expect(pluginCard(inventory({ claudeGlobal: inv.claudeGlobal }), infos, infos[0])).toBeNull();
   });
 });
 

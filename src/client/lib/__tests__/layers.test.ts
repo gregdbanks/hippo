@@ -97,6 +97,7 @@ const inv: Inventory = {
   projects: [shop, gone, code],
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
   hasUserMcpConfig: false,
+  plugins: [],
 };
 
 const bands = assignBands(inv, shop.root, 'claude', []);

@@ -16,6 +16,7 @@ import {
   KIND_ICON,
   KIND_WHAT,
   MAP_VIEWS,
+  ORIGIN_LABEL,
   USE_ICON,
   USE_LABEL,
   USE_WHAT,
@@ -26,6 +27,7 @@ import {
   indexTree,
   isMapView,
   matchesSource,
+  pluginCard,
   readMapView,
   skillInfos,
   skillTree,
@@ -39,6 +41,7 @@ import {
   writeMapView,
   type FileSource,
   type MapView,
+  type PluginCard,
   type SkillInfo,
   type SourceFilter,
   type ToolInfo,
@@ -182,7 +185,7 @@ function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; c
       <span className="tree-meta">
         {node.copyOf && <span className="badge badge-copy">copy</span>}
         {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
-        {inSkills && info ? <span className="badge badge-origin">{info.plugin ?? info.origin}</span> : <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>}
+        {inSkills && info ? <span className="badge badge-origin">{info.plugin ?? ORIGIN_LABEL[info.origin]}</span> : <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>}
         {!inSkills && f.loading !== 'config' && <span className={`badge badge-load-${f.loading}`} title={f.loadingNote}>{LOADING_LABEL[f.loading]}</span>}
         <span className="mono">{f.lines}</span>
       </span>
@@ -439,7 +442,7 @@ function SkillLinks({ info, inv, overrides, select }: { info: SkillInfo; inv: In
       <div className="detail-section">
         <div className="chips">
           <span className="badge badge-category"><Icon name={category.icon} /> {category.name}</span>
-          <span className="badge badge-origin">{info.plugin ? `plugin: ${info.plugin}` : info.origin}</span>
+          <span className="badge badge-origin">{info.plugin ? `plugin: ${info.plugin}` : ORIGIN_LABEL[info.origin]}</span>
         </div>
         {info.copyOf && <p className="muted small">A worktree copy of <button type="button" className="chip-button" onClick={() => select(info.copyOf ?? '')}>{displayPath(inv.home, info.copyOf)}</button></p>}
       </div>
@@ -505,6 +508,22 @@ function CategoryPicker({ info, overrides, setOverrides }: { info: SkillInfo; ov
   );
 }
 
+const installedOn = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+function PluginSection({ card, filterSource }: { card: PluginCard | null; filterSource: (filter: SourceFilter) => void }) {
+  if (!card) return null;
+  return (
+    <div className="detail-section plugin-card">
+      <h3>Plugin</h3>
+      <p>{card.name}, from the {card.marketplace} marketplace{card.version ? `, version ${card.version}` : ''}{card.scope ? ` (${card.scope} scope)` : ''}.</p>
+      {card.installedAt && <p className="muted small">Installed {installedOn(card.installedAt)}.</p>}
+      <p className="muted small">
+        Brings {card.skills} {card.skills === 1 ? 'skill' : 'skills'}. <button type="button" className="chip-button" onClick={() => filterSource({ kind: 'label', label: card.name })}>Show only its skills</button>
+      </p>
+    </div>
+  );
+}
+
 function FileSourceSection({ f, source, overrides, setOverrides }: { f: ConfigFile; source: FileSource | null; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void }) {
   return (
     <div className="detail-section">
@@ -558,7 +577,7 @@ function FileContents({ f }: { f: ConfigFile }) {
   );
 }
 
-function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, sourceByPath, usage, since }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo>; sourceByPath: Map<string, FileSource>; usage: Map<string, SkillUsage>; since: string | null }) {
+function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, skillList, sourceByPath, usage, since, filterSource }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo>; skillList: SkillInfo[]; sourceByPath: Map<string, FileSource>; usage: Map<string, SkillUsage>; since: string | null; filterSource: (filter: SourceFilter) => void }) {
   const f = node.file;
   const info = skillByPath.get(f.path);
   const source = sourceByPath.get(f.path) ?? null;
@@ -576,6 +595,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
       <FileContents key={f.path} f={f} />
       {info && <UsageSection usage={usage.get(f.path)} since={since} />}
       {info && <SkillLinks info={info} inv={inv} overrides={overrides} select={select} />}
+      {info && <PluginSection card={pluginCard(inv, skillList, info)} filterSource={filterSource} />}
       <UsesTools f={f} home={inv.home} select={select} />
       <div className="detail-section">
         <h3>What it is</h3>
@@ -725,7 +745,7 @@ export default function MapPage() {
           <SkillCardProvider infos={model.skillList} overrides={overrides} home={data.home}>
             {!node && <Legend />}
             {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
-            {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} usage={model.usage} since={since} />}
+            {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} skillList={model.skillList} sourceByPath={model.sourceByPath} usage={model.usage} since={since} filterSource={setSourceFilter} />}
             {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
             {node?.type === 'tool' && <ToolDetail node={node} inv={data} toolByPath={model.toolByPath} select={select} />}
           </SkillCardProvider>

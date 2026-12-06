@@ -40,7 +40,7 @@ const overrides: { folders: Record<string, { icon: string | null; label: string 
   folders: { [`${snapshot.inventory.home}/code`]: { icon: 'briefcase', label: null } },
   skills: {},
   categories: [{ id: 'northwind', label: 'Northwind only', icon: 'box' }],
-  sources: { [`${snapshot.inventory.home}/.claude/plugins/cache/northwind-tools`]: 'Platform team' },
+  sources: { [`${snapshot.inventory.home}/code/storefront/.claude/rules`]: 'Platform team' },
   skillSources: { 'writing-prs': 'Sam Ortega (storefront #88)' },
 };
 

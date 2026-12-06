@@ -132,6 +132,14 @@ export interface Profile {
   links: ProfileLink[];
 }
 
+export interface InstalledPlugin {
+  id: string;
+  installPath: string;
+  version: string | null;
+  installedAt: string | null;
+  scope: string | null;
+}
+
 export interface Inventory {
   home: string;
   contextWindow: number;
@@ -140,6 +148,7 @@ export interface Inventory {
   projects: Project[];
   profiles: Profile[];
   hasUserMcpConfig: boolean;
+  plugins: InstalledPlugin[];
 }
 
 export interface FolderOverride {

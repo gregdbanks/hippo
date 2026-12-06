@@ -130,6 +130,16 @@ pub struct Profile {
     pub links: Vec<ProfileLink>,
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledPlugin {
+    pub id: String,
+    pub install_path: String,
+    pub version: Option<String>,
+    pub installed_at: Option<String>,
+    pub scope: Option<String>,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
@@ -140,6 +150,7 @@ pub struct Inventory {
     pub projects: Vec<Project>,
     pub profiles: Vec<Profile>,
     pub has_user_mcp_config: bool,
+    pub plugins: Vec<InstalledPlugin>,
 }
 
 const SCAN_DEPTH: usize = 3;
@@ -206,6 +217,7 @@ pub fn build(home: &Path) -> Inventory {
         projects,
         profiles,
         has_user_mcp_config: home.join(".claude.json").is_file(),
+        plugins: installed_plugins(&home.join(".claude")),
     }
 }
 
@@ -337,19 +349,34 @@ fn synced_skill_files(synced_dir: &Path) -> Vec<PathBuf> {
     list_dir(synced_dir).into_iter().filter(|d| follows_to_dir(d)).flat_map(|d| skill_files(&d)).collect()
 }
 
-fn plugin_skill_files(dot: &Path) -> Vec<PathBuf> {
+pub fn installed_plugins(dot: &Path) -> Vec<InstalledPlugin> {
     let Ok(text) = std::fs::read_to_string(dot.join("plugins/installed_plugins.json")) else { return Vec::new() };
     let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
     let Some(plugins) = json.get("plugins").and_then(|p| p.as_object()) else { return Vec::new() };
-    let mut installs: Vec<&str> = plugins
-        .values()
-        .filter_map(|v| v.as_array())
-        .flatten()
-        .filter_map(|i| i.get("installPath").and_then(|p| p.as_str()))
+    let text_field = |i: &serde_json::Value, key: &str| i.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    let mut out: Vec<InstalledPlugin> = plugins
+        .iter()
+        .flat_map(|(id, v)| v.as_array().cloned().unwrap_or_default().into_iter().map(move |i| (id.clone(), i)))
+        .filter_map(|(id, i)| {
+            Some(InstalledPlugin {
+                id,
+                install_path: text_field(&i, "installPath")?,
+                version: text_field(&i, "version"),
+                installed_at: text_field(&i, "installedAt"),
+                scope: text_field(&i, "scope"),
+            })
+        })
         .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id).then(a.install_path.cmp(&b.install_path)));
+    out.dedup();
+    out
+}
+
+fn plugin_skill_files(dot: &Path) -> Vec<PathBuf> {
+    let mut installs: Vec<String> = installed_plugins(dot).into_iter().map(|p| p.install_path).collect();
     installs.sort();
     installs.dedup();
-    installs.into_iter().flat_map(|p| skill_files(&Path::new(p).join("skills"))).collect()
+    installs.into_iter().flat_map(|p| skill_files(&Path::new(&p).join("skills"))).collect()
 }
 
 fn extension_files(dot: &Path) -> Vec<PathBuf> {
@@ -1464,6 +1491,32 @@ mod tests {
         assert!(!skills.iter().any(|p| p.starts_with(old.to_str().unwrap())));
         assert!(skills.iter().any(|p| p.ends_with("synced/abc_def/morning/SKILL.md")));
         assert_eq!(file(&inv.claude_global, "figma-use/SKILL.md").description, "new");
+    }
+
+    #[test]
+    fn installed_plugins_are_listed_with_their_metadata() {
+        let h = Home::new();
+        let install = h.root.join(".claude/plugins/cache/official/figma/2.0.0");
+        h.write(".claude/plugins/cache/official/figma/2.0.0/skills/figma-use/SKILL.md", "---\nname: figma-use\ndescription: x\n---\n");
+        h.write(
+            ".claude/plugins/installed_plugins.json",
+            &format!(
+                r#"{{"version":2,"plugins":{{"figma@official":[{{"scope":"user","installPath":"{}","version":"2.0.0","installedAt":"2026-11-02T10:00:00.000Z"}}],"bare@official":[{{"installPath":"/nowhere"}}]}}}}"#,
+                install.display()
+            ),
+        );
+        let inv = h.inv();
+        assert_eq!(inv.plugins.len(), 2);
+        let figma = inv.plugins.iter().find(|p| p.id == "figma@official").unwrap();
+        assert_eq!(figma.version.as_deref(), Some("2.0.0"));
+        assert_eq!(figma.installed_at.as_deref(), Some("2026-11-02T10:00:00.000Z"));
+        assert_eq!(figma.scope.as_deref(), Some("user"));
+        assert_eq!(figma.install_path, install.to_str().unwrap());
+        let bare = inv.plugins.iter().find(|p| p.id == "bare@official").unwrap();
+        assert_eq!(bare.version, None);
+        assert_eq!(bare.installed_at, None);
+        assert_eq!(bare.scope, None);
+        assert!(Home::new().inv().plugins.is_empty());
     }
 
     #[test]

@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useInventory } from '../hooks/useInventory';
 import { useSkillUsage } from '../hooks/useSkillUsage';
 import { Icon } from './Icons';
-import { categoriesWith, type SkillInfo } from '../lib/configmap';
+import { ORIGIN_LABEL, categoriesWith, type SkillInfo } from '../lib/configmap';
 import { previewLines, splitFrontmatter } from '../lib/contents';
 import { editorLink, mapLink } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
@@ -132,7 +132,7 @@ export function SkillHoverCard({ anchor, hover }: { anchor: HoverAnchor; hover: 
       <div className="skill-card-head"><Icon name="zap" className="kind-skill" /><span>/{info.name}</span></div>
       <div className="chips">
         <span className="badge badge-category"><Icon name={category.icon} /> {category.name}</span>
-        <span className="badge badge-origin">{info.plugin ? `plugin: ${info.plugin}` : info.origin}</span>
+        <span className="badge badge-origin">{info.plugin ? `plugin: ${info.plugin}` : ORIGIN_LABEL[info.origin]}</span>
         {copies > 0 && <span className="badge badge-copy">+{copies} {copies === 1 ? 'copy' : 'copies'}</span>}
       </div>
       {info.file.description && <p className="skill-card-desc">{info.file.description}</p>}

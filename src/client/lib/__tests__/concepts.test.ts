@@ -62,6 +62,7 @@ const inv: Inventory = {
   projects: [project(`${home}/code/shop`, [shopMd, shopLocal, shopAgents, shopSettings, shopCommand, shopMcp, shopIndex, shopMemory])],
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
   hasUserMcpConfig: true,
+  plugins: [],
 };
 
 const hooks: HookRow[] = [
@@ -69,7 +70,7 @@ const hooks: HookRow[] = [
   { event: 'Stop', matcher: '', command: 'say done', from: shopSettings.path },
 ];
 
-const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false };
+const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [] };
 
 describe('CONCEPTS', () => {
   it('has one card per concept, each with the five facts', () => {

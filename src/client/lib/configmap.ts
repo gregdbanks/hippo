@@ -1,4 +1,4 @@
-import type { ConfigFile, Inventory, Kind, MapOverrides, Project, UseKind } from './types';
+import type { ConfigFile, InstalledPlugin, Inventory, Kind, MapOverrides, Project, UseKind } from './types';
 import { displayPath } from './format';
 
 export type IconName =
@@ -64,6 +64,14 @@ export function skillOrigin(home: string, path: string): { origin: SkillOrigin; 
   return { origin: 'project', plugin: null };
 }
 
+export const ORIGIN_LABEL: Record<SkillOrigin, string> = { personal: 'Mine', synced: 'synced', plugin: 'plugin', project: 'project', cursor: 'cursor' };
+
+const titleCase = (id: string) => id.split(/[-_]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+
+export const pluginLabel = (plugin: string) => `${titleCase(plugin)} plugin`;
+
+export const SYNCED_LABEL = 'Anthropic (synced)';
+
 export interface FileSource {
   label: string;
   note: string;
@@ -71,19 +79,52 @@ export interface FileSource {
 
 const underPrefix = (path: string, prefix: string) => path === prefix || path.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`);
 
-export function fileSource(f: ConfigFile, overrides: MapOverrides): FileSource | null {
+function defaultSource(home: string, f: ConfigFile): FileSource | null {
+  if (f.kind !== 'skill') return null;
+  const { origin, plugin } = skillOrigin(home, f.path);
+  if (origin === 'plugin' && plugin) return { label: pluginLabel(plugin), note: `from the ${plugin} plugin` };
+  if (origin === 'synced') return { label: SYNCED_LABEL, note: 'synced from claude.ai' };
+  return null;
+}
+
+export function fileSource(f: ConfigFile, overrides: MapOverrides, home: string): FileSource | null {
   if (f.kind !== 'skill' && f.kind !== 'rule') return null;
   const own = f.kind === 'skill' ? overrides.skillSources[f.name] : undefined;
   if (own) return { label: own, note: own };
   const prefix = Object.keys(overrides.sources).filter(p => underPrefix(f.path, p)).sort((a, b) => b.length - a.length)[0];
   if (prefix) return { label: overrides.sources[prefix], note: overrides.sources[prefix] };
+  const fallback = defaultSource(home, f);
+  if (fallback) return fallback;
   return f.addedBy ? { label: f.addedBy.author, note: `added by ${f.addedBy.author} in ${f.addedBy.repo}` } : null;
+}
+
+export interface PluginCard {
+  name: string;
+  marketplace: string;
+  version: string | null;
+  installedAt: string | null;
+  scope: string | null;
+  skills: number;
+}
+
+export function pluginCard(inv: Inventory, infos: SkillInfo[], info: SkillInfo): PluginCard | null {
+  if (info.origin !== 'plugin' || !info.plugin) return null;
+  const installed: InstalledPlugin | undefined = inv.plugins.find(p => underPrefix(info.file.path, p.installPath));
+  if (!installed) return null;
+  return {
+    name: pluginLabel(info.plugin),
+    marketplace: installed.id.split('@')[1] ?? '',
+    version: installed.version,
+    installedAt: installed.installedAt,
+    scope: installed.scope,
+    skills: infos.filter(i => underPrefix(i.file.path, installed.installPath)).length,
+  };
 }
 
 export function sourcesByPath(inv: Inventory, overrides: MapOverrides): Map<string, FileSource> {
   const out = new Map<string, FileSource>();
   for (const f of everyFile(inv)) {
-    const source = fileSource(f, overrides);
+    const source = fileSource(f, overrides, inv.home);
     if (source) out.set(f.path, source);
   }
   return out;
