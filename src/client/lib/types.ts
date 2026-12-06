@@ -57,7 +57,13 @@ export interface ConfigFile {
 
 export interface AddedBy {
   author: string;
+  email: string;
   repo: string;
+}
+
+export interface GitUser {
+  name: string | null;
+  email: string | null;
 }
 
 export type UseKind = 'script' | 'data';
@@ -149,6 +155,7 @@ export interface Inventory {
   profiles: Profile[];
   hasUserMcpConfig: boolean;
   plugins: InstalledPlugin[];
+  gitUser: GitUser | null;
 }
 
 export interface FolderOverride {

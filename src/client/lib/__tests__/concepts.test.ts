@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigFile, Inventory, Project } from '../types';
 import type { HookRow } from '../layers';
-import { CONCEPTS, EXPLAINERS, LAYERS, PACKAGING, conceptsIn, hookSettingsPaths, mapLink, onThisMac, usedBy } from '../concepts';
+import { CONCEPTS, EXPLAINERS, LANGCHAIN_COURSE, LANGCHAIN_TALK, LAYERS, PACKAGING, conceptsIn, hookSettingsPaths, langchainName, mapLink, onThisMac, usedBy } from '../concepts';
 
 const home = '/Users/a';
 
@@ -63,6 +63,7 @@ const inv: Inventory = {
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
   hasUserMcpConfig: true,
   plugins: [],
+  gitUser: null,
 };
 
 const hooks: HookRow[] = [
@@ -70,7 +71,7 @@ const hooks: HookRow[] = [
   { event: 'Stop', matcher: '', command: 'say done', from: shopSettings.path },
 ];
 
-const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [] };
+const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], gitUser: null };
 
 describe('CONCEPTS', () => {
   it('has one card per concept, each with the five facts', () => {
@@ -87,6 +88,45 @@ describe('CONCEPTS', () => {
   it('has exactly two explainers, the second pointing at the Layers view', () => {
     expect(EXPLAINERS).toHaveLength(2);
     expect(EXPLAINERS[1].link).toEqual({ label: expect.any(String), to: '/map?view=layers' });
+  });
+});
+
+describe('LangChain equivalents', () => {
+  const byId = new Map(CONCEPTS.map(c => [c.id, c]));
+
+  it('gives every concept a LangChain name or an explicit no direct equivalent, with a note', () => {
+    for (const c of CONCEPTS) {
+      expect(c.langchain.note.length).toBeGreaterThan(0);
+      if (c.langchain.name !== null) expect(c.langchain.name.length).toBeGreaterThan(0);
+      expect(`${c.langchain.name ?? ''} ${c.langchain.note}`).not.toMatch(/[\u2013\u2014]/);
+    }
+  });
+
+  it('maps the core concepts to the documented LangChain terms', () => {
+    expect(byId.get('claudeMd')?.langchain.name).toContain('system_prompt');
+    expect(byId.get('rules')?.langchain.name).toContain('dynamic_prompt');
+    expect(byId.get('hooks')?.langchain.name).toContain('iddleware');
+    expect(byId.get('mcp')?.langchain.name).toContain('MCPAdapter');
+    expect(byId.get('memory')?.langchain.name).toContain('store');
+    expect(byId.get('memory')?.langchain.note).toContain('checkpointer');
+    expect(byId.get('subagents')?.langchain.name).toContain('subagent');
+    expect(byId.get('workflows')?.langchain.name).toContain('StateGraph');
+    expect(byId.get('settings')?.langchain.name).toBeNull();
+    expect(byId.get('settings')?.langchain.note).toContain('HumanInTheLoopMiddleware');
+  });
+
+  it('labels a missing equivalent for the table', () => {
+    expect(langchainName(byId.get('settings')!)).toBe('No direct equivalent');
+    expect(langchainName(byId.get('workflows')!)).toBe(byId.get('workflows')!.langchain.name);
+  });
+
+  it('has exactly four talking points and a link to the free course', () => {
+    expect(LANGCHAIN_TALK.points).toHaveLength(4);
+    expect(LANGCHAIN_TALK.points[3]).toContain('thread');
+    expect(LANGCHAIN_TALK.points[3]).toContain('supervisor');
+    for (const p of LANGCHAIN_TALK.points) expect(p).not.toMatch(/[\u2013\u2014]/);
+    expect(LANGCHAIN_COURSE.href).toBe('https://academy.langchain.com/courses/foundation-introduction-to-langchain-python');
+    expect(LANGCHAIN_COURSE.note).toContain('1.5 hours');
   });
 });
 

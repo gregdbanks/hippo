@@ -46,6 +46,11 @@ export const DECIDER_LABEL: Record<Decider, string> = {
   claudeCode: 'Claude Code enforces',
 };
 
+export interface LangChainEquivalent {
+  name: string | null;
+  note: string;
+}
+
 export interface Concept {
   id: ConceptId;
   title: string;
@@ -61,6 +66,18 @@ export interface Concept {
   uses: ConceptId[];
   usesLabel: string;
   fits: string | null;
+  langchain: LangChainEquivalent;
+}
+
+export interface TalkingPoints {
+  title: string;
+  points: string[];
+}
+
+export interface CourseLink {
+  label: string;
+  href: string;
+  note: string;
 }
 
 export interface Example {
@@ -96,6 +113,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: null, note: 'You pick the tools= list yourself and gate risky ones with HumanInTheLoopMiddleware (interrupt_on), which pauses the run like a permission prompt.' },
   },
   {
     id: 'hooks',
@@ -112,6 +130,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['settings'],
     usesLabel: 'Uses',
     fits: 'Applies to every layer above: a hook fires whether the tool call came from you, a skill, a subagent or a workflow.',
+    langchain: { name: 'Middleware (before_model, after_model, wrap_model_call, wrap_tool_call)', note: 'Python you write around each model and tool call, not shell commands from a JSON file.' },
   },
   {
     id: 'claudeMd',
@@ -128,6 +147,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: 'system_prompt passed to create_agent', note: 'One static string for the whole agent; no folder chain, no @path imports.' },
   },
   {
     id: 'agentsMd',
@@ -144,6 +164,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: null, note: 'Also just system_prompt. There is no cross-tool instructions file to fall back to.' },
   },
   {
     id: 'rules',
@@ -160,6 +181,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: 'Part of Instructions, next to CLAUDE.md. With paths: frontmatter a rule is scoped to matching files.',
+    langchain: { name: '@dynamic_prompt middleware', note: 'Code that builds the system prompt per request from state or context, instead of files scoped by paths:.' },
   },
   {
     id: 'memory',
@@ -176,6 +198,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: 'Long-term memory store (store= on create_agent)', note: 'Your tools read and write it through runtime.store; nothing writes notes on its own. The conversation itself is short-term memory: a checkpointer keyed by thread_id.' },
   },
   {
     id: 'outputStyles',
@@ -192,6 +215,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['settings'],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: null, note: 'Tone lives in system_prompt. For a fixed shape of answer there is response_format (structured output).' },
   },
   {
     id: 'skills',
@@ -208,6 +232,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['subagents'],
     usesLabel: 'Forks into',
     fits: null,
+    langchain: { name: 'Skills pattern: a load_skill tool that returns a prompt on demand', note: 'You write the loader and list the skills in the system prompt; nothing scans a folder of SKILL.md files for you.' },
   },
   {
     id: 'mcp',
@@ -224,6 +249,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: 'Tools from the MCP adapter (MCPAdapter in langchain.mcp)', note: 'adapter.list_tools() returns the server tools and you pass them to create_agent like any @tool.' },
   },
   {
     id: 'commands',
@@ -240,6 +266,7 @@ export const CONCEPTS: Concept[] = [
     uses: [],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: null, note: 'Closest is a plain user message, or a @tool you call directly. Nothing is bound to typing /name.' },
   },
   {
     id: 'subagents',
@@ -256,6 +283,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['skills', 'mcp', 'claudeMd'],
     usesLabel: 'Uses',
     fits: null,
+    langchain: { name: 'Multi-agent subagents pattern: a create_agent wrapped in a @tool', note: 'The main agent (the supervisor) calls it like any tool; you write the wrapper instead of a Markdown file with frontmatter.' },
   },
   {
     id: 'workflows',
@@ -272,6 +300,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['subagents'],
     usesLabel: 'Runs',
     fits: null,
+    langchain: { name: 'LangGraph StateGraph (nodes, edges, conditional edges, Send)', note: 'Same idea: your code sets the order and a model does the steps. You compile the graph and invoke it; a gate is interrupt() and Command(resume=...).' },
   },
   {
     id: 'agentTeams',
@@ -288,6 +317,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['subagents'],
     usesLabel: 'Runs',
     fits: null,
+    langchain: { name: null, note: 'Closest is a supervisor or router over several agents. There is no shared task list or mailbox between them.' },
   },
   {
     id: 'plugins',
@@ -304,6 +334,7 @@ export const CONCEPTS: Concept[] = [
     uses: ['skills', 'subagents', 'hooks', 'mcp', 'commands'],
     usesLabel: 'Packages',
     fits: null,
+    langchain: { name: 'Integration packages (langchain-<provider>, such as langchain-anthropic)', note: 'pip installs that add models and tools. Nothing bundles prompts, hooks and tools together for you.' },
   },
 ];
 
@@ -378,6 +409,24 @@ export const EXPLAINERS: Explainer[] = [
     link: { label: 'See it for this Mac in the Layers view', to: '/map?view=layers' },
   },
 ];
+
+export const langchainName = (c: Concept): string => c.langchain.name ?? 'No direct equivalent';
+
+export const LANGCHAIN_TALK: TalkingPoints = {
+  title: 'Four things to say',
+  points: [
+    'An agent is a model calling tools in a loop until the task is done. Claude Code is that loop already built, with the tools, memory and guards wired in.',
+    'In LangChain you write that yourself: create_agent for the loop, @tool for each tool, a checkpointer and a store for memory, middleware for the guards. Claude Code gives you all of it for free.',
+    'Claude Code fits when you are working with Claude yourself. LangChain fits when you are building an AI feature inside your own app and need the loop under your control.',
+    'Several terminal sessions are several agents. Each Claude Code session is one agent with its own loop, tools and conversation (LangChain calls that a thread). Sessions on separate issues are independent agents, not a multi-agent system, because they share no state; you are the supervisor routing work by hand. It becomes multi-agent when agents coordinate: a session handing work to subagents is a supervisor with workers (LangChain: subagents as tools, the supervisor pattern). So: I already run several agents in parallel and supervise them by hand; LangChain lets you write that supervisor in code.',
+  ],
+};
+
+export const LANGCHAIN_COURSE: CourseLink = {
+  label: 'Introduction to LangChain (Python)',
+  href: 'https://academy.langchain.com/courses/foundation-introduction-to-langchain-python',
+  note: 'The free intro course covers all of this in about 1.5 hours of video.',
+};
 
 export const mapLink = (id: string): string => `/map?select=${encodeURIComponent(id)}`;
 

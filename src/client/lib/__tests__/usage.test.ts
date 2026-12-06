@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigFile, UsageEvent } from '../types';
 import type { SkillInfo } from '../configmap';
-import { DAY_MS, USAGE_DAYS, firstRecorded, isUnused, matchSkills, orderSkills, splitSkillRef, usageByPath, usageLine } from '../usage';
+import { DAY_MS, USAGE_DAYS, firstRecorded, isUnused, matchSkills, orderSkills, splitSkillRef, unusedSummary, usageByPath, usageLine, useCountLabel } from '../usage';
 
 const home = '/h';
 
@@ -102,6 +102,18 @@ describe('orderSkills and isUnused', () => {
     expect(isUnused(usage.get(personal.file.path))).toBe(false);
     expect(isUnused(usage.get(pluginStory.file.path))).toBe(true);
     expect(isUnused(undefined)).toBe(true);
+  });
+
+  it('labels a row with its use count when sorting by usage', () => {
+    expect(useCountLabel(usage.get(personal.file.path))).toBe('2 uses');
+    expect(useCountLabel(usage.get(pluginStory.file.path))).toBe('1 use');
+    expect(useCountLabel(undefined)).toBe('unused');
+  });
+
+  it('counts how many skills went unused in the last 30 days, skipping worktree copies', () => {
+    const copy = info(`${home}/code/shop-pr1/.claude/skills/docx/SKILL.md`, { origin: 'project', copyOf: projectDocx.file.path });
+    expect(unusedSummary([...infos, copy], usage)).toEqual({ unused: 4, total: 5 });
+    expect(unusedSummary([], usage)).toEqual({ unused: 0, total: 0 });
   });
 
   it('writes a one line summary for hover cards', () => {

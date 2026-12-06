@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useInventory } from '../hooks/useInventory';
 import { Icon } from '../components/Icons';
 import { loadSettingsTexts, type SettingsText } from '../components/LayersMap';
-import { CONCEPTS, DECIDER_LABEL, EXPLAINERS, LAYERS, PACKAGING, conceptsIn, hookSettingsPaths, onThisMac, usedBy, type Concept, type ConceptId, type Layer, type OnThisMac, type Placement } from '../lib/concepts';
+import { CONCEPTS, DECIDER_LABEL, EXPLAINERS, LANGCHAIN_COURSE, LANGCHAIN_TALK, LAYERS, PACKAGING, conceptsIn, hookSettingsPaths, langchainName, onThisMac, usedBy, type Concept, type ConceptId, type Layer, type OnThisMac, type Placement } from '../lib/concepts';
 import { hookRows } from '../lib/layers';
 
 const byId = new Map(CONCEPTS.map(c => [c.id, c]));
@@ -92,6 +92,8 @@ function ConceptCard({ concept, found }: { concept: Concept; found: OnThisMac })
         {concept.uses.length > 0 && <><dt>{concept.usesLabel}</dt><dd><ConceptLinks ids={concept.uses} /></dd></>}
         {users.length > 0 && <><dt>Used by</dt><dd><ConceptLinks ids={users} /></dd></>}
         {concept.fits && <><dt>Fits</dt><dd>{concept.fits}</dd></>}
+        <dt className="concept-lc-term">In LangChain</dt>
+        <dd className="concept-lc"><b className={concept.langchain.name ? 'concept-lc-name' : 'concept-lc-none'}>{langchainName(concept)}</b> {concept.langchain.note}</dd>
       </dl>
       <OnThisMacSection found={found} />
     </article>
@@ -112,6 +114,35 @@ function LayerSection({ id, number, title, meaning, whoWins, cards }: { id: Plac
             {conceptsIn(id).filter(c => c.primary === p.id).map(cards)}
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+function TalkingAboutLangChain() {
+  return (
+    <section className="concept-langchain" aria-labelledby="concept-langchain-title">
+      <h2 id="concept-langchain-title">Talking about LangChain</h2>
+      <p className="layer-meaning">Claude term first, LangChain term after it. Everything on this page has a name over there.</p>
+      <div className="concept-lc-grid">
+        <table className="concept-lc-table">
+          <thead>
+            <tr><th>You already use</th><th>LangChain name</th></tr>
+          </thead>
+          <tbody>
+            {CONCEPTS.map(c => (
+              <tr key={c.id}>
+                <td><ConceptJump id={c.id} /></td>
+                <td className={c.langchain.name ? '' : 'concept-lc-none'}>{langchainName(c)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="explainer">
+          <h3>{LANGCHAIN_TALK.title}</h3>
+          <ol className="help-list concept-lc-points">{LANGCHAIN_TALK.points.map(p => <li key={p}>{p}</li>)}</ol>
+          <p className="concept-lc-course">{LANGCHAIN_COURSE.note} <a href={LANGCHAIN_COURSE.href} target="_blank" rel="noreferrer">{LANGCHAIN_COURSE.label}</a></p>
+        </div>
       </div>
     </section>
   );
@@ -150,6 +181,8 @@ export default function ConceptsPage() {
           </section>
         ))}
       </div>
+
+      <TalkingAboutLangChain />
     </>
   );
 }

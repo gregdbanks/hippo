@@ -57,7 +57,7 @@ type SceneInput = Omit<Props, 'select' | 'toggle'>;
 
 function buildScene(p: SceneInput, wheel: Wheel): RadialScene {
   const root = wheel === 'files' ? p.files : withToolRing(p.skills, p.tools);
-  const isOpen = (id: string) => (p.visible ? p.visible.has(id) : p.open.has(id));
+  const isOpen = (id: string) => p.open.has(id);
   const isVisible = (id: string) => p.visible === null || p.visible.has(id);
   const colors = new Map<string, string>();
   const calls = new Map<string, number>();

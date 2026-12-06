@@ -1,4 +1,4 @@
-import type { ConfigFile, InstalledPlugin, Inventory, Kind, MapOverrides, Project, UseKind } from './types';
+import type { ConfigFile, GitUser, InstalledPlugin, Inventory, Kind, MapOverrides, Project, UseKind } from './types';
 import { displayPath } from './format';
 
 export type IconName =
@@ -87,7 +87,14 @@ function defaultSource(home: string, f: ConfigFile): FileSource | null {
   return null;
 }
 
-export function fileSource(f: ConfigFile, overrides: MapOverrides, home: string): FileSource | null {
+const sameUser = (a: string, b: string | null) => b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function isOwn(f: ConfigFile, user: GitUser | null): boolean {
+  if (!f.addedBy || !user) return false;
+  return sameUser(f.addedBy.author, user.name) || sameUser(f.addedBy.email, user.email);
+}
+
+export function fileSource(f: ConfigFile, overrides: MapOverrides, home: string, user: GitUser | null = null): FileSource | null {
   if (f.kind !== 'skill' && f.kind !== 'rule') return null;
   const own = f.kind === 'skill' ? overrides.skillSources[f.name] : undefined;
   if (own) return { label: own, note: own };
@@ -95,7 +102,7 @@ export function fileSource(f: ConfigFile, overrides: MapOverrides, home: string)
   if (prefix) return { label: overrides.sources[prefix], note: overrides.sources[prefix] };
   const fallback = defaultSource(home, f);
   if (fallback) return fallback;
-  return f.addedBy ? { label: f.addedBy.author, note: `added by ${f.addedBy.author} in ${f.addedBy.repo}` } : null;
+  return f.addedBy && !isOwn(f, user) ? { label: f.addedBy.author, note: `added by ${f.addedBy.author} in ${f.addedBy.repo}` } : null;
 }
 
 export interface PluginCard {
@@ -124,7 +131,7 @@ export function pluginCard(inv: Inventory, infos: SkillInfo[], info: SkillInfo):
 export function sourcesByPath(inv: Inventory, overrides: MapOverrides): Map<string, FileSource> {
   const out = new Map<string, FileSource>();
   for (const f of everyFile(inv)) {
-    const source = fileSource(f, overrides, inv.home);
+    const source = fileSource(f, overrides, inv.home, inv.gitUser);
     if (source) out.set(f.path, source);
   }
   return out;
@@ -138,9 +145,9 @@ export const customLabels = (overrides: MapOverrides): string[] => distinct([...
 
 export type SourceFilter = { kind: 'all' } | { kind: 'mine' } | { kind: 'label'; label: string };
 
-export function matchesSource(filter: SourceFilter, info: SkillInfo | undefined, source: FileSource | null): boolean {
+export function matchesSource(filter: SourceFilter, info: SkillInfo | undefined, source: FileSource | null, own = false): boolean {
   if (filter.kind === 'all') return true;
-  if (filter.kind === 'mine') return info?.origin === 'personal' && source === null;
+  if (filter.kind === 'mine') return source === null && (own || info?.origin === 'personal');
   return source?.label === filter.label;
 }
 
@@ -429,6 +436,17 @@ export function visibleIds(root: TreeFolder, query: string, keep: ((node: TreeFi
   };
   walk(root);
   return ids;
+}
+
+export function openFolders(open: Set<string>, visible: Set<string> | null, closed: Set<string>): Set<string> {
+  return visible ? new Set([...visible].filter(id => !closed.has(id))) : open;
+}
+
+export function flip(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
 }
 
 export const KIND_WHAT: Record<Kind, string> = {

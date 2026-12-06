@@ -1,6 +1,6 @@
 use crate::util::budget::{self, Budget};
 use crate::util::config_paths::{Kind, Tool};
-use crate::util::sources::{AddedBy, GitAuthors};
+use crate::util::sources::{AddedBy, GitAuthors, GitUser};
 use crate::util::unity::{is_mirrored, mirror_plan, MirrorItem, MIRROR_MARKER};
 use std::collections::HashMap;
 use serde::Serialize;
@@ -151,6 +151,7 @@ pub struct Inventory {
     pub profiles: Vec<Profile>,
     pub has_user_mcp_config: bool,
     pub plugins: Vec<InstalledPlugin>,
+    pub git_user: Option<GitUser>,
 }
 
 const SCAN_DEPTH: usize = 3;
@@ -218,6 +219,7 @@ pub fn build(home: &Path) -> Inventory {
         profiles,
         has_user_mcp_config: home.join(".claude.json").is_file(),
         plugins: installed_plugins(&home.join(".claude")),
+        git_user: crate::util::sources::git_user(home),
     }
 }
 
@@ -1111,10 +1113,19 @@ mod tests {
             crate::util::sources::tests::git(&repo, "Mina Okafor", args);
         }
         let p = h.project("code/shop");
-        let mina = Some(AddedBy { author: "Mina Okafor".into(), repo: "shop".into() });
+        let mina = Some(AddedBy { author: "Mina Okafor".into(), email: "demo@example.com".into(), repo: "shop".into() });
         assert_eq!(file(&p.files, "forms.md").added_by, mina);
         assert_eq!(file(&p.files, "SKILL.md").added_by, mina);
         assert_eq!(file(&p.files, "CLAUDE.md").added_by, None);
+    }
+
+    #[test]
+    fn inventory_carries_the_local_git_user() {
+        let h = Home::new();
+        h.write(".gitconfig", "[user]\n\tname = Theo Lindqvist\n\temail = theo@example.com\n");
+        h.write(".claude/CLAUDE.md", "# me\n");
+        let inv = h.inv();
+        assert_eq!(inv.git_user, Some(GitUser { name: Some("Theo Lindqvist".into()), email: Some("theo@example.com".into()) }));
     }
 
     #[test]

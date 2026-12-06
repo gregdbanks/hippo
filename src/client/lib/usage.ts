@@ -89,6 +89,16 @@ export function orderSkills(skills: SkillInfo[], order: SkillOrder, usage: Map<s
 
 export const isUnused = (usage: SkillUsage | undefined): boolean => !usage || usage.recent === 0;
 
+export function useCountLabel(usage: SkillUsage | undefined): string {
+  const total = usage?.total ?? 0;
+  return total === 0 ? 'unused' : `${total} ${total === 1 ? 'use' : 'uses'}`;
+}
+
+export function unusedSummary(infos: SkillInfo[], usage: Map<string, SkillUsage>): { unused: number; total: number } {
+  const originals = infos.filter(i => i.copyOf === null);
+  return { unused: originals.filter(i => isUnused(usage.get(i.file.path))).length, total: originals.length };
+}
+
 export function usageLine(usage: SkillUsage | undefined, now = Date.now()): string {
   if (!usage || usage.total === 0 || usage.last === null) return 'Not used yet';
   const times = usage.total === 1 ? 'once' : `${usage.total} times`;

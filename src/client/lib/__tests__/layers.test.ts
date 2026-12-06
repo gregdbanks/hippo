@@ -98,6 +98,7 @@ const inv: Inventory = {
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
   hasUserMcpConfig: false,
   plugins: [],
+  gitUser: null,
 };
 
 const bands = assignBands(inv, shop.root, 'claude', []);

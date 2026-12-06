@@ -10,9 +10,12 @@ import {
   categorize,
   customLabels,
   fileSource,
+  flip,
   folderIds,
   indexTree,
+  isOwn,
   matchesSource,
+  openFolders,
   pluginCard,
   readMapView,
   skillTree,
@@ -20,6 +23,7 @@ import {
   skillOrigin,
   skillsByCategory,
   sourceLabels,
+  sourcesByPath,
   toolId,
   toolInfos,
   toolTree,
@@ -75,7 +79,7 @@ function project(root: string, files: ConfigFile[], over: Partial<Project> = {})
 }
 
 function inventory(over: Partial<Inventory> = {}): Inventory {
-  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], ...over };
+  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], gitUser: null, ...over };
 }
 
 const skillRef = (path: string) => ({ label: path.split('/').slice(-2)[0], path, kind: 'skill' as const });
@@ -278,7 +282,10 @@ describe('buildTree', () => {
 });
 
 describe('fileSource', () => {
-  const wand = file(`${home}/code/shop/.claude/skills/wand/SKILL.md`, { addedBy: { author: 'Mina Okafor', repo: 'shop' } });
+  const wand = file(`${home}/code/shop/.claude/skills/wand/SKILL.md`, { addedBy: { author: 'Mina Okafor', email: 'mina@example.com', repo: 'shop' } });
+  const me = { name: 'Theo Lindqvist', email: 'theo@example.com' };
+  const ownRule = file(`${home}/code/shop/.claude/rules/forms.md`, { kind: 'rule', addedBy: { author: 'Theo Lindqvist', email: 'other@example.com', repo: 'shop' } });
+  const ownSkill = file(`${home}/code/shop/.claude/skills/own/SKILL.md`, { addedBy: { author: 'theo', email: 'theo@example.com', repo: 'shop' } });
   const labelled: MapOverrides = { ...NO_OVERRIDES, sources: { [`${home}/code`]: 'Team kit', [`${home}/code/shop`]: 'Shop crew' }, skillSources: { wand: 'Mina (kit #7)' } };
 
   it('names the git author when nothing else labels the file', () => {
@@ -295,7 +302,7 @@ describe('fileSource', () => {
   });
 
   it('labels plugin and synced skills by default, under any private label', () => {
-    const brush = file(`${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`, { addedBy: { author: 'Mina Okafor', repo: 'paint' } });
+    const brush = file(`${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`, { addedBy: { author: 'Mina Okafor', email: 'mina@example.com', repo: 'paint' } });
     const morning = file(`${home}/.claude/skills/synced/abc_def/morning/SKILL.md`);
     expect(fileSource(brush, NO_OVERRIDES, home)).toEqual({ label: 'Paint plugin', note: 'from the paint plugin' });
     expect(fileSource(file(`${home}/.claude/plugins/cache/official/color-kit/1.0.0/skills/brush/SKILL.md`), NO_OVERRIDES, home)?.label).toBe('Color Kit plugin');
@@ -303,6 +310,29 @@ describe('fileSource', () => {
     expect(fileSource(brush, { ...NO_OVERRIDES, skillSources: { brush: 'Mina' } }, home)?.label).toBe('Mina');
     expect(fileSource(brush, { ...NO_OVERRIDES, sources: { [`${home}/.claude/plugins/cache/official`]: 'Platform team' } }, home)?.label).toBe('Platform team');
     expect(fileSource(file(`${home}/.claude/skills/loose/SKILL.md`), NO_OVERRIDES, home)).toBeNull();
+  });
+
+  it('never names the local git user as a source, by name or by email', () => {
+    expect(isOwn(ownRule, me)).toBe(true);
+    expect(isOwn(ownSkill, me)).toBe(true);
+    expect(isOwn(wand, me)).toBe(false);
+    expect(isOwn(ownRule, null)).toBe(false);
+    expect(isOwn(file(`${home}/code/shop/.claude/skills/new/SKILL.md`), me)).toBe(false);
+    expect(fileSource(ownRule, NO_OVERRIDES, home, me)).toBeNull();
+    expect(fileSource(ownSkill, NO_OVERRIDES, home, me)).toBeNull();
+    expect(fileSource(ownRule, NO_OVERRIDES, home, null)?.label).toBe('Theo Lindqvist');
+    expect(fileSource(wand, NO_OVERRIDES, home, me)?.label).toBe('Mina Okafor');
+    expect(fileSource(ownSkill, { ...NO_OVERRIDES, skillSources: { own: 'Shop crew' } }, home, me)?.label).toBe('Shop crew');
+    const inv = inventory({ projects: [project(`${home}/code/shop`, [wand, ownRule, ownSkill])], gitUser: me });
+    expect([...sourcesByPath(inv, NO_OVERRIDES).keys()]).toEqual([wand.path]);
+  });
+
+  it('counts files the local git user added as Mine', () => {
+    const own = skillInfos(inventory({ projects: [project(`${home}/code/shop`, [ownSkill])] }))[0];
+    expect(matchesSource({ kind: 'mine' }, own, null, true)).toBe(true);
+    expect(matchesSource({ kind: 'mine' }, own, null, false)).toBe(false);
+    expect(matchesSource({ kind: 'mine' }, undefined, null, true)).toBe(true);
+    expect(matchesSource({ kind: 'mine' }, own, { label: 'Shop crew', note: '' }, true)).toBe(false);
   });
 
   it('shows personal skills as Mine', () => {
@@ -439,5 +469,27 @@ describe('map view preference', () => {
 
   it('has every view ready', () => {
     expect(MAP_VIEWS.filter(v => v.ready).map(v => v.id)).toEqual(['tree', 'radial', 'layers', 'constellation']);
+  });
+});
+
+describe('openFolders', () => {
+  const open = new Set(['~', '~/.claude']);
+  const visible = new Set(['~', '~/.claude', '~/.claude/skills', 'skills']);
+
+  it('is the expanded set when nothing is filtered', () => {
+    expect(openFolders(open, null, new Set())).toBe(open);
+    expect(openFolders(open, null, new Set(['~']))).toBe(open);
+  });
+
+  it('opens every folder on the way to a match while filtering, minus the ones the user closed', () => {
+    expect([...openFolders(open, visible, new Set())]).toEqual([...visible]);
+    expect([...openFolders(open, visible, new Set(['~', '~/code']))]).toEqual(['~/.claude', '~/.claude/skills', 'skills']);
+  });
+
+  it('flips one id in a set without touching the original', () => {
+    const next = flip(open, '~');
+    expect([...next]).toEqual(['~/.claude']);
+    expect([...flip(next, '~')].sort()).toEqual(['~', '~/.claude']);
+    expect(open.has('~')).toBe(true);
   });
 });

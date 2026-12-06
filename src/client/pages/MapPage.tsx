@@ -23,10 +23,13 @@ import {
   buildTree,
   categoriesWith,
   customLabels,
+  flip,
   folderIds,
   indexTree,
   isMapView,
+  isOwn,
   matchesSource,
+  openFolders,
   pluginCard,
   readMapView,
   skillInfos,
@@ -53,7 +56,7 @@ import {
 } from '../lib/configmap';
 import { ALL_BANDS, type BandId } from '../lib/layers';
 import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, timeAgo, worstLevel } from '../lib/format';
-import { SKILL_ORDERS, USAGE_DAYS, firstRecorded, isUnused, orderSkills, shortDate, usageByPath, type SkillOrder, type SkillUsage } from '../lib/usage';
+import { SKILL_ORDERS, USAGE_DAYS, firstRecorded, isUnused, orderSkills, shortDate, unusedSummary, usageByPath, useCountLabel, type SkillOrder, type SkillUsage } from '../lib/usage';
 import { isMarkdownPath, previewLines, splitFrontmatter } from '../lib/contents';
 import { renderMarkdown } from '../lib/markdown';
 import { skillRefsOf } from '../lib/skillrefs';
@@ -102,8 +105,8 @@ function sourceChips(model: Model): { filter: SourceFilter; label: string }[] {
   return [{ filter: ALL, label: 'All' }, { filter: { kind: 'mine' }, label: 'Mine' }, ...sourceLabels(model.sourceByPath).map(label => ({ filter: { kind: 'label' as const, label }, label }))];
 }
 
-function visibleWith(model: Model, query: string, filter: SourceFilter, unusedOnly: boolean): Set<string> | null {
-  const passes = (f: ConfigFile) => matchesSource(filter, model.skillByPath.get(f.path), model.sourceByPath.get(f.path) ?? null);
+function visibleWith(model: Model, inv: Inventory, query: string, filter: SourceFilter, unusedOnly: boolean): Set<string> | null {
+  const passes = (f: ConfigFile) => matchesSource(filter, model.skillByPath.get(f.path), model.sourceByPath.get(f.path) ?? null, isOwn(f, inv.gitUser));
   const unused = (f: ConfigFile) => f.kind === 'skill' && isUnused(model.usage.get(f.path));
   const keep = filter.kind === 'all' && !unusedOnly ? null : (node: TreeFile | TreeTool) => (node.type === 'file' ? passes(node.file) && (!unusedOnly || unused(node.file)) : !unusedOnly && node.tool.usedBy.some(passes));
   if (!query.trim() && !keep) return null;
@@ -150,6 +153,8 @@ interface TreeContext {
   toggle: (id: string) => void;
   skillByPath: Map<string, SkillInfo>;
   sourceByPath: Map<string, FileSource>;
+  order: SkillOrder;
+  usage: Map<string, SkillUsage>;
 }
 
 function FolderRow({ node, ctx }: { node: TreeFolder; ctx: TreeContext }) {
@@ -175,6 +180,7 @@ function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; c
   const info = ctx.skillByPath.get(f.path);
   const source = ctx.sourceByPath.get(f.path);
   const note = inSkills && info ? (info.calls.length ? `calls ${info.calls.map(c => c.name).join(', ')}` : '') : f.description;
+  const uses = inSkills && info && ctx.order !== 'name' ? ctx.usage.get(f.path) : undefined;
   return (
     <div className={`tree-row ${ctx.selected === node.id ? 'selected' : ''} ${node.copyOf ? 'dim' : ''}`} data-node-id={node.id} onClick={() => ctx.select(node.id)}>
       <span className="tree-chevron leaf" />
@@ -187,7 +193,9 @@ function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; c
         {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
         {inSkills && info ? <span className="badge badge-origin">{info.plugin ?? ORIGIN_LABEL[info.origin]}</span> : <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>}
         {!inSkills && f.loading !== 'config' && <span className={`badge badge-load-${f.loading}`} title={f.loadingNote}>{LOADING_LABEL[f.loading]}</span>}
-        <span className="mono">{f.lines}</span>
+        {inSkills && info && ctx.order !== 'name'
+          ? <span className={`mono tree-uses ${uses?.total ? '' : 'tree-unused'}`}>{useCountLabel(uses)}</span>
+          : <span className="mono">{f.lines}</span>}
       </span>
     </div>
   );
@@ -477,21 +485,17 @@ function UsageSpark({ days }: { days: number[] }) {
   );
 }
 
-function UsageSection({ usage, since }: { usage: SkillUsage | undefined; since: string | null }) {
+function UsageLine({ usage, since }: { usage: SkillUsage | undefined; since: string | null }) {
   const from = since ? ` since ${shortDate(since)}` : '';
+  if (!usage || usage.total === 0 || usage.last === null) return <p className="muted small usage-line">Not used in any session recorded here{from}.</p>;
   return (
-    <div className="detail-section usage-section">
-      <h3>Usage</h3>
-      {!usage || usage.total === 0 || usage.last === null ? <p className="muted small">Not used in any session recorded here{from}.</p> : (
-        <>
-          <p className="map-total">
-            Used <strong>{usage.total} {usage.total === 1 ? 'time' : 'times'}</strong>, last {timeAgo(usage.last)}
-            <span className="muted"> ({usage.loaded} loaded by Claude, {usage.typed} typed by you)</span>
-          </p>
-          <UsageSpark days={usage.days} />
-          <p className="muted small">{usage.recent} in the last {USAGE_DAYS} days. Counting{from}.</p>
-        </>
-      )}
+    <div className="usage-line">
+      <p className="map-total">
+        Used <strong>{usage.total} {usage.total === 1 ? 'time' : 'times'}</strong>, last {timeAgo(usage.last)}
+        <span className="muted">, {usage.loaded} loaded / {usage.typed} typed</span>
+      </p>
+      <UsageSpark days={usage.days} />
+      <p className="muted small">{usage.recent} in the last {USAGE_DAYS} days{from ? `, counting${from}` : ''}.</p>
     </div>
   );
 }
@@ -544,8 +548,10 @@ function loadContents(path: string, set: (s: ContentsState) => void): () => void
   return () => { live = false; };
 }
 
+const DETAIL_LINES = 12;
+
 function ContentsBody({ f, text, showAll }: { f: ConfigFile; text: string; showAll: boolean }) {
-  const preview = showAll ? { text, hidden: 0 } : previewLines(text);
+  const preview = showAll ? { text, hidden: 0 } : previewLines(text, DETAIL_LINES);
   const refs = useMemo(() => skillRefsOf(f), [f]);
   if (!isMarkdownPath(f.path)) return <pre className="file-contents-pre">{preview.text}</pre>;
   if (refs.size === 0) return <div className="guide file-contents-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.text) }} />;
@@ -557,7 +563,7 @@ function FileContents({ f }: { f: ConfigFile }) {
   const [showAll, setShowAll] = useState(false);
   useEffect(() => loadContents(f.path, setState), [f.path]);
   const split = state.status === 'ok' ? splitFrontmatter(state.text) : null;
-  const hidden = split ? previewLines(split.body).hidden : 0;
+  const hidden = split ? previewLines(split.body, DETAIL_LINES).hidden : 0;
   return (
     <div className="detail-section file-contents">
       <div className="contents-head">
@@ -591,9 +597,9 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
         <span className={`badge badge-load-${f.loading}`}>{LOADING_LABEL[f.loading]}</span>
         {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
       </div>
+      {info && <UsageLine usage={usage.get(f.path)} since={since} />}
       {f.issues.map(issue => <div key={issue} className="issue">{issue}</div>)}
       <FileContents key={f.path} f={f} />
-      {info && <UsageSection usage={usage.get(f.path)} since={since} />}
       {info && <SkillLinks info={info} inv={inv} overrides={overrides} select={select} />}
       {info && <PluginSection card={pluginCard(inv, skillList, info)} filterSource={filterSource} />}
       <UsesTools f={f} home={inv.home} select={select} />
@@ -633,6 +639,7 @@ export default function MapPage() {
   const [order, setOrder] = useState<SkillOrder>('name');
   const [unusedOnly, setUnusedOnly] = useState(false);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
+  const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(params.get('select'));
   const [handled, setHandled] = useState<string | null>(params.get('select'));
   const [tool, setTool] = useState<ToolName>('claude');
@@ -645,6 +652,7 @@ export default function MapPage() {
     const above = model?.ancestors.get(id) ?? [];
     setSelected(id);
     setExpanded(prev => (model ? new Set([...(prev ?? defaultExpanded(model, selected)), ...above]) : prev));
+    setClosed(prev => new Set([...prev].filter(f => !above.includes(f))));
     setFolded(prev => new Set([...prev].filter(f => !above.includes(f))));
   }, [model, selected]);
 
@@ -656,16 +664,12 @@ export default function MapPage() {
   if (error) return <div className="error-msg">{error}</div>;
   if (!data || !model) return null;
 
-  const open = expanded ?? defaultExpanded(model, selected);
-  const visible = visibleWith(model, query, sourceFilter, unusedOnly);
+  const visible = visibleWith(model, data, query, sourceFilter, unusedOnly);
+  const open = openFolders(expanded ?? defaultExpanded(model, selected), visible, closed);
+  const unused = unusedSummary(model.skillList, model.usage);
   const activeView = MAP_VIEWS.find(v => v.id === view)?.ready ? view : 'tree';
   const chooseView = (v: MapView) => { writeMapView(localStorage, v); setView(v); };
-  const toggle = (id: string) => {
-    const next = new Set(open);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setExpanded(next);
-  };
+  const toggle = (id: string) => (visible ? setClosed(flip(closed, id)) : setExpanded(flip(open, id)));
   const toggleBand = (id: BandId) => {
     const next = new Set(openBands);
     if (next.has(id)) next.delete(id);
@@ -678,17 +682,21 @@ export default function MapPage() {
     else next.add(id);
     setFolded(next);
   };
-  const expandAll = () => (activeView === 'layers' ? setOpenBands(new Set(ALL_BANDS)) : activeView === 'constellation' ? setFolded(new Set()) : setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)])));
-  const collapseAll = () => (activeView === 'layers' ? setOpenBands(new Set()) : activeView === 'constellation' ? setFolded(new Set(model.skills.children.map(c => c.id))) : setExpanded(new Set()));
+  const expandTree = () => (visible ? setClosed(new Set()) : setExpanded(new Set([...folderIds(model.files), ...folderIds(model.skills), ...folderIds(model.tools)])));
+  const collapseTree = () => (visible ? setClosed(new Set(visible)) : setExpanded(new Set()));
+  const expandAll = () => (activeView === 'layers' ? setOpenBands(new Set(ALL_BANDS)) : activeView === 'constellation' ? setFolded(new Set()) : expandTree());
+  const collapseAll = () => (activeView === 'layers' ? setOpenBands(new Set()) : activeView === 'constellation' ? setFolded(new Set(model.skills.children.map(c => c.id))) : collapseTree());
   const ctx: TreeContext = {
     home: data.home,
     selected,
-    isOpen: id => (visible ? visible.has(id) : open.has(id)),
+    isOpen: id => open.has(id),
     isVisible: id => visible === null || visible.has(id),
     select,
     toggle,
     skillByPath: model.skillByPath,
     sourceByPath: model.sourceByPath,
+    order,
+    usage: model.usage,
   };
   const node = selected ? model.nodes.get(selected) ?? null : null;
 
@@ -718,13 +726,15 @@ export default function MapPage() {
         ))}
       </div>
       <div className="source-chips skill-chips-row">
-        <span>Skills</span>
-        <span className="skill-chips-group" role="radiogroup" aria-label="Sort skills">
+        <span>Sort</span>
+        <span className="seg" role="radiogroup" aria-label="Sort skills">
           {SKILL_ORDERS.map(o => (
-            <button key={o.id} type="button" role="radio" aria-checked={order === o.id} className={`chip-button ${order === o.id ? 'active' : ''}`} onClick={() => setOrder(o.id)}>{o.label}</button>
+            <button key={o.id} type="button" role="radio" aria-checked={order === o.id} className={`seg-btn ${order === o.id ? 'active' : ''}`} onClick={() => setOrder(o.id)}>{o.label}</button>
           ))}
         </span>
-        <button type="button" className={`chip-button ${unusedOnly ? 'active' : ''}`} aria-pressed={unusedOnly} title={`Only skills with no use in the last ${USAGE_DAYS} days`} onClick={() => setUnusedOnly(!unusedOnly)}>Unused in {USAGE_DAYS} days</button>
+        <span>Show</span>
+        <button type="button" role="switch" className={`chip-toggle ${unusedOnly ? 'active' : ''}`} aria-checked={unusedOnly} title={`Only skills with no use in the last ${USAGE_DAYS} days`} onClick={() => setUnusedOnly(!unusedOnly)}>Unused in {USAGE_DAYS} days</button>
+        {unusedOnly && <span className="skill-filter-note" role="status">{unused.unused} of {unused.total} skills unused in the last {USAGE_DAYS} days</span>}
       </div>
 
       <div className="map-layout">

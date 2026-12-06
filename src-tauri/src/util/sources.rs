@@ -7,7 +7,25 @@ use std::process::Command;
 #[serde(rename_all = "camelCase")]
 pub struct AddedBy {
     pub author: String,
+    pub email: String,
     pub repo: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitUser {
+    pub name: Option<String>,
+    pub email: Option<String>,
+}
+
+pub fn git_user(home: &Path) -> Option<GitUser> {
+    let read = |key: &str| {
+        let out = Command::new("git").env("HOME", home).current_dir(home).args(["config", "--get", key]).output().ok()?;
+        let value = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success() && !value.is_empty()).then_some(value)
+    };
+    let user = GitUser { name: read("user.name"), email: read("user.email") };
+    (user.name.is_some() || user.email.is_some()).then_some(user)
 }
 
 #[derive(Default)]
@@ -24,18 +42,19 @@ impl GitAuthors {
         let dir = file.parent()?.to_path_buf();
         let root = self.roots.entry(dir.clone()).or_insert_with(|| repo_root(&dir)).clone()?;
         let rel = file.strip_prefix(&root).ok()?.to_path_buf();
-        let out = match Command::new("git").args(["log", "--diff-filter=A", "--format=%an", "-1", "--"]).arg(rel).current_dir(&root).output() {
+        let out = match Command::new("git").args(["log", "--diff-filter=A", "--format=%an%x00%ae", "-1", "--"]).arg(rel).current_dir(&root).output() {
             Ok(out) => out,
             Err(_) => {
                 self.git_missing = true;
                 return None;
             }
         };
-        let author = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let (author, email) = line.split_once('\0').unwrap_or((&line, ""));
         if !out.status.success() || author.is_empty() {
             return None;
         }
-        Some(AddedBy { author, repo: root.file_name()?.to_string_lossy().to_string() })
+        Some(AddedBy { author: author.to_string(), email: email.to_string(), repo: root.file_name()?.to_string_lossy().to_string() })
     }
 }
 
@@ -75,7 +94,16 @@ pub mod tests {
         git(&repo, "Theo Lindqvist", &["commit", "-q", "-a", "-m", "Describe wand"]);
 
         let mut authors = GitAuthors::default();
-        assert_eq!(authors.added_by(&skill), Some(AddedBy { author: "Mina Okafor".into(), repo: "toolkit".into() }));
+        assert_eq!(authors.added_by(&skill), Some(AddedBy { author: "Mina Okafor".into(), email: "demo@example.com".into(), repo: "toolkit".into() }));
+    }
+
+    #[test]
+    fn reads_the_local_git_user_from_the_home_folder_config() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        assert_eq!(git_user(home), None);
+        write(&home.join(".gitconfig"), "[user]\n\tname = Theo Lindqvist\n\temail = theo@example.com\n");
+        assert_eq!(git_user(home), Some(GitUser { name: Some("Theo Lindqvist".into()), email: Some("theo@example.com".into()) }));
     }
 
     #[test]
