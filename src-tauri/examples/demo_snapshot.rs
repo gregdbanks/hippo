@@ -17,6 +17,7 @@ fn main() {
     let projects = home.join(".claude/projects");
     let runs = app_lib::util::workflow_runs::list(&projects);
     let run_details: Vec<_> = runs.iter().filter_map(|r| app_lib::util::workflow_runs::get(&projects, &r.run_id).ok()).collect();
-    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details });
+    let skill_usage = app_lib::util::skill_usage::scan_all(&home);
+    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details, "skillUsage": skill_usage });
     println!("{}", serde_json::to_string(&snapshot).expect("json"));
 }

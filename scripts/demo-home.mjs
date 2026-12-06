@@ -307,6 +307,34 @@ writeWorkflowRun(workflowSession, {
     ],
   },
 });
+const daysAgo = (n, hour) => new Date(Date.now() - n * 86400000).toISOString().replace(/T.*/, `T${String(hour).padStart(2, '0')}:00:00.000Z`);
+let usageSeq = 0;
+const loadedSkill = (skill, at) => ({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: 'Loading the skill.' }, { type: 'tool_use', id: `toolu_demo${String(usageSeq++).padStart(4, '0')}`, name: 'Skill', input: { skill, args: '' } }] } });
+const typedSkill = (name, at) => ({ type: 'user', uuid: `u-demo-${String(usageSeq++).padStart(4, '0')}`, timestamp: at, message: { role: 'user', content: `<command-message>${name}</command-message>\n<command-name>/${name}</command-name>\n<command-args></command-args>` } });
+const transcript = (rel, lines) => write(rel, lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+const storefrontProject = `.claude/projects/${slug('code/storefront')}`;
+transcript(`${storefrontProject}/8d2f4c1b-demo-4e7a-9b3c-northwind0002.jsonl`, [
+  loadedSkill('browser-testing', daysAgo(29, 9)), loadedSkill('writing-prs', daysAgo(29, 11)),
+  loadedSkill('browser-testing', daysAgo(24, 10)), loadedSkill('investigating-bugs', daysAgo(24, 14)),
+  typedSkill('writing-prs', daysAgo(22, 16)), loadedSkill('browser-testing', daysAgo(22, 16)),
+  loadedSkill('storybook:story-writer', daysAgo(18, 10)), loadedSkill('browser-testing', daysAgo(18, 10)),
+  loadedSkill('browser-testing', daysAgo(12, 9)), loadedSkill('browser-testing', daysAgo(12, 15)), typedSkill('writing-prs', daysAgo(12, 17)),
+  loadedSkill('investigating-bugs', daysAgo(8, 9)), loadedSkill('browser-testing', daysAgo(8, 10)),
+  loadedSkill('anthropic-skills:release-notes', daysAgo(5, 11)), typedSkill('release-notes', daysAgo(5, 11)),
+  loadedSkill('browser-testing', daysAgo(2, 9)), loadedSkill('browser-testing', daysAgo(2, 13)), loadedSkill('writing-prs', daysAgo(2, 15)),
+  loadedSkill('browser-testing', daysAgo(0, 9)), typedSkill('writing-prs', daysAgo(0, 10)),
+]);
+transcript(`${storefrontProject}/8d2f4c1b-demo-4e7a-9b3c-northwind0002/subagents/agent-demo01.jsonl`, [
+  loadedSkill('browser-testing', daysAgo(1, 12)), loadedSkill('storybook:story-writer', daysAgo(1, 12)),
+]);
+transcript(`${storefrontProject}/9e3a5d2c-demo-4f8b-ac4d-northwind0003.jsonl`, [
+  typedSkill('checkout-flow', daysAgo(47, 10)), loadedSkill('browser-testing', daysAgo(47, 10)), loadedSkill('writing-prs', daysAgo(46, 15)),
+  typedSkill('clear', daysAgo(46, 15)),
+]);
+transcript(`.claude/projects/${slug('code/api-gateway')}/a1b2c3d4-demo-4a5b-8c9d-northwind0004.jsonl`, [
+  loadedSkill('route-tests', daysAgo(35, 9)), loadedSkill('writing-prs', daysAgo(35, 12)),
+]);
+
 const liveRun = `${workflowSession}/subagents/workflows/wf_nw61live`;
 write(`${liveRun}/agent-a61live000000000.meta.json`, JSON.stringify({ agentType: 'workflow-subagent', description: 'fetch (jira)', workflowPhase: 'Fetch', spawnDepth: 1 }));
 write(`${liveRun}/agent-a61live000000000.jsonl`, '{"type":"user"}\n');

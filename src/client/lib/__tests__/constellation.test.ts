@@ -334,3 +334,24 @@ describe('fitExtents', () => {
     expect(fitExtents([], 800, 600, 50, [0.5, 1.5])).toEqual({ k: 1, x: 400, y: 300 });
   });
 });
+
+describe('size by usage', () => {
+  it('weights stars by links unless usage is asked for', () => {
+    const usage = new Map([[review.path, 9], [testIt.path, 4]]);
+    const byLinks = buildGraph({ ...input, usage }, new Set(), 'links');
+    expect(byLinks.byId.get(REVIEW)?.weight).toBe(3);
+    expect(byLinks.byId.get(TEST_IT)?.weight).toBe(0);
+    const byUsage = buildGraph({ ...input, usage }, new Set(), 'usage');
+    expect(byUsage.byId.get(REVIEW)?.weight).toBe(9);
+    expect(byUsage.byId.get(TEST_IT)?.weight).toBe(4);
+    expect(byUsage.byId.get(SHIP_IT)?.weight).toBe(0);
+    expect(byUsage.byId.get(toolId(lint))?.weight).toBe(0);
+    expect(starRadius(byUsage.byId.get(TEST_IT) as Star)).toBeGreaterThan(starRadius(byLinks.byId.get(TEST_IT) as Star));
+  });
+
+  it('gives a folded category the usage of its members', () => {
+    const usage = new Map([[review.path, 9], [shipIt.path, 1]]);
+    const g = buildGraph({ ...input, usage }, new Set(['skills/ship']), 'usage');
+    expect(g.byId.get('skills/ship')?.weight).toBe(10);
+  });
+});

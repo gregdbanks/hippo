@@ -10,6 +10,7 @@ pub mod overrides;
 pub mod paths;
 pub mod safe_write;
 pub mod search;
+pub mod skill_usage;
 pub mod sources;
 pub mod tokens;
 pub mod unity;

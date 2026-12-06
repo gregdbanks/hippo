@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useInventory } from '../hooks/useInventory';
 import { useMapOverrides } from '../hooks/useMapOverrides';
+import { useSkillUsage } from '../hooks/useSkillUsage';
 import { Gauge } from '../components/Gauge';
 import { FOLDER_ICONS, Icon } from '../components/Icons';
 import { NewFileButtons } from '../components/NewFileForm';
@@ -48,11 +49,12 @@ import {
   type TreeTool,
 } from '../lib/configmap';
 import { ALL_BANDS, type BandId } from '../lib/layers';
-import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
+import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, timeAgo, worstLevel } from '../lib/format';
+import { SKILL_ORDERS, USAGE_DAYS, firstRecorded, isUnused, orderSkills, shortDate, usageByPath, type SkillOrder, type SkillUsage } from '../lib/usage';
 import { isMarkdownPath, previewLines, splitFrontmatter } from '../lib/contents';
 import { renderMarkdown } from '../lib/markdown';
 import { skillRefsOf } from '../lib/skillrefs';
-import type { ConfigFile, FileData, Inventory, Kind, MapOverrides, Project } from '../lib/types';
+import type { ConfigFile, FileData, Inventory, Kind, MapOverrides, Project, UsageEvent } from '../lib/types';
 
 type ToolName = 'claude' | 'cursor';
 
@@ -66,13 +68,15 @@ interface Model {
   skillByPath: Map<string, SkillInfo>;
   sourceByPath: Map<string, FileSource>;
   toolByPath: Map<string, ToolInfo>;
+  usage: Map<string, SkillUsage>;
 }
 
-function buildModel(inv: Inventory, overrides: MapOverrides): Model {
+function buildModel(inv: Inventory, overrides: MapOverrides, events: UsageEvent[], order: SkillOrder): Model {
   const infos = skillInfos(inv, overrides);
+  const usage = usageByPath(events, infos);
   const toolList = toolInfos(inv);
   const files = buildTree(inv, overrides);
-  const skills = skillTree(skillsByCategory(infos, overrides));
+  const skills = skillTree(skillsByCategory(infos, overrides).map(g => ({ ...g, skills: orderSkills(g.skills, order, usage) })));
   const tools = toolTree(inv.home, toolList);
   return {
     files,
@@ -83,6 +87,7 @@ function buildModel(inv: Inventory, overrides: MapOverrides): Model {
     skillByPath: new Map(infos.map(i => [i.file.path, i])),
     sourceByPath: sourcesByPath(inv, overrides),
     toolByPath: new Map(toolList.map(t => [t.path, t])),
+    usage,
   };
 }
 
@@ -94,9 +99,10 @@ function sourceChips(model: Model): { filter: SourceFilter; label: string }[] {
   return [{ filter: ALL, label: 'All' }, { filter: { kind: 'mine' }, label: 'Mine' }, ...sourceLabels(model.sourceByPath).map(label => ({ filter: { kind: 'label' as const, label }, label }))];
 }
 
-function visibleWith(model: Model, query: string, filter: SourceFilter): Set<string> | null {
+function visibleWith(model: Model, query: string, filter: SourceFilter, unusedOnly: boolean): Set<string> | null {
   const passes = (f: ConfigFile) => matchesSource(filter, model.skillByPath.get(f.path), model.sourceByPath.get(f.path) ?? null);
-  const keep = filter.kind === 'all' ? null : (node: TreeFile | TreeTool) => (node.type === 'file' ? passes(node.file) : node.tool.usedBy.some(passes));
+  const unused = (f: ConfigFile) => f.kind === 'skill' && isUnused(model.usage.get(f.path));
+  const keep = filter.kind === 'all' && !unusedOnly ? null : (node: TreeFile | TreeTool) => (node.type === 'file' ? passes(node.file) && (!unusedOnly || unused(node.file)) : !unusedOnly && node.tool.usedBy.some(passes));
   if (!query.trim() && !keep) return null;
   return new Set([model.files, model.skills, model.tools].flatMap(root => [...(visibleIds(root, query, keep) ?? [])]));
 }
@@ -453,6 +459,40 @@ function SkillLinks({ info, inv, overrides, select }: { info: SkillInfo; inv: In
   );
 }
 
+const SPARK = { width: 120, height: 24, bar: 3 };
+
+function UsageSpark({ days }: { days: number[] }) {
+  const peak = Math.max(1, ...days);
+  const step = SPARK.width / days.length;
+  return (
+    <svg className="usage-spark" viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} preserveAspectRatio="none" role="img" aria-label={`Uses per day over the last ${USAGE_DAYS} days`}>
+      {days.map((n, i) => {
+        const h = n === 0 ? 2 : Math.max(3, Math.round((n / peak) * SPARK.height));
+        return <rect key={i} className={n === 0 ? 'empty' : ''} x={i * step} y={SPARK.height - h} width={SPARK.bar} height={h} />;
+      })}
+    </svg>
+  );
+}
+
+function UsageSection({ usage, since }: { usage: SkillUsage | undefined; since: string | null }) {
+  const from = since ? ` since ${shortDate(since)}` : '';
+  return (
+    <div className="detail-section usage-section">
+      <h3>Usage</h3>
+      {!usage || usage.total === 0 || usage.last === null ? <p className="muted small">Not used in any session recorded here{from}.</p> : (
+        <>
+          <p className="map-total">
+            Used <strong>{usage.total} {usage.total === 1 ? 'time' : 'times'}</strong>, last {timeAgo(usage.last)}
+            <span className="muted"> ({usage.loaded} loaded by Claude, {usage.typed} typed by you)</span>
+          </p>
+          <UsageSpark days={usage.days} />
+          <p className="muted small">{usage.recent} in the last {USAGE_DAYS} days. Counting{from}.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function CategoryPicker({ info, overrides, setOverrides }: { info: SkillInfo; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void }) {
   return (
     <div className="detail-section">
@@ -518,7 +558,7 @@ function FileContents({ f }: { f: ConfigFile }) {
   );
 }
 
-function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, sourceByPath }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo>; sourceByPath: Map<string, FileSource> }) {
+function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, sourceByPath, usage, since }: { node: TreeFile; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; select: (id: string) => void; skillByPath: Map<string, SkillInfo>; sourceByPath: Map<string, FileSource>; usage: Map<string, SkillUsage>; since: string | null }) {
   const f = node.file;
   const info = skillByPath.get(f.path);
   const source = sourceByPath.get(f.path) ?? null;
@@ -534,6 +574,7 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
       </div>
       {f.issues.map(issue => <div key={issue} className="issue">{issue}</div>)}
       <FileContents key={f.path} f={f} />
+      {info && <UsageSection usage={usage.get(f.path)} since={since} />}
       {info && <SkillLinks info={info} inv={inv} overrides={overrides} select={select} />}
       <UsesTools f={f} home={inv.home} select={select} />
       <div className="detail-section">
@@ -566,8 +607,11 @@ export default function MapPage() {
   const [params] = useSearchParams();
   const [view, setView] = useState<MapView>(() => viewFromUrl(params.get('view')));
   const [overrides, setOverrides] = useMapOverrides();
+  const events = useSkillUsage();
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(ALL);
+  const [order, setOrder] = useState<SkillOrder>('name');
+  const [unusedOnly, setUnusedOnly] = useState(false);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [selected, setSelected] = useState<string | null>(params.get('select'));
   const [handled, setHandled] = useState<string | null>(params.get('select'));
@@ -575,7 +619,8 @@ export default function MapPage() {
   const [openBands, setOpenBands] = useState<Set<BandId>>(() => new Set<BandId>(['always', 'project', 'event']));
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
 
-  const model = useMemo(() => (data ? buildModel(data, overrides) : null), [data, overrides]);
+  const model = useMemo(() => (data ? buildModel(data, overrides, events, order) : null), [data, overrides, events, order]);
+  const since = useMemo(() => firstRecorded(events), [events]);
   const select = useCallback((id: string) => {
     const above = model?.ancestors.get(id) ?? [];
     setSelected(id);
@@ -592,7 +637,7 @@ export default function MapPage() {
   if (!data || !model) return null;
 
   const open = expanded ?? defaultExpanded(model, selected);
-  const visible = visibleWith(model, query, sourceFilter);
+  const visible = visibleWith(model, query, sourceFilter, unusedOnly);
   const activeView = MAP_VIEWS.find(v => v.id === view)?.ready ? view : 'tree';
   const chooseView = (v: MapView) => { writeMapView(localStorage, v); setView(v); };
   const toggle = (id: string) => {
@@ -652,12 +697,21 @@ export default function MapPage() {
           <button key={c.label} type="button" role="radio" aria-checked={sameFilter(sourceFilter, c.filter)} className={`chip-button ${sameFilter(sourceFilter, c.filter) ? 'active' : ''}`} onClick={() => setSourceFilter(c.filter)}>{c.label}</button>
         ))}
       </div>
+      <div className="source-chips skill-chips-row">
+        <span>Skills</span>
+        <span className="skill-chips-group" role="radiogroup" aria-label="Sort skills">
+          {SKILL_ORDERS.map(o => (
+            <button key={o.id} type="button" role="radio" aria-checked={order === o.id} className={`chip-button ${order === o.id ? 'active' : ''}`} onClick={() => setOrder(o.id)}>{o.label}</button>
+          ))}
+        </span>
+        <button type="button" className={`chip-button ${unusedOnly ? 'active' : ''}`} aria-pressed={unusedOnly} title={`Only skills with no use in the last ${USAGE_DAYS} days`} onClick={() => setUnusedOnly(!unusedOnly)}>Unused in {USAGE_DAYS} days</button>
+      </div>
 
       <div className="map-layout">
         {activeView === 'layers' ? (
           <LayersMap inv={data} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} tool={tool} setTool={setTool} openBands={openBands} toggleBand={toggleBand} />
         ) : activeView === 'constellation' ? (
-          <ConstellationMap home={data.home} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} folded={folded} toggleFold={toggleFold} />
+          <ConstellationMap home={data.home} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} usage={model.usage} visible={visible} selected={selected} select={select} folded={folded} toggleFold={toggleFold} />
         ) : activeView === 'radial' ? (
           <RadialMap home={data.home} files={model.files} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} open={open} visible={visible} selected={selected} select={select} toggle={toggle} />
         ) : (
@@ -671,7 +725,7 @@ export default function MapPage() {
           <SkillCardProvider infos={model.skillList} overrides={overrides} home={data.home}>
             {!node && <Legend />}
             {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
-            {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} />}
+            {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} usage={model.usage} since={since} />}
             {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
             {node?.type === 'tool' && <ToolDetail node={node} inv={data} toolByPath={model.toolByPath} select={select} />}
           </SkillCardProvider>

@@ -5,5 +5,6 @@ pub mod inventory;
 pub mod memories;
 pub mod overrides;
 pub mod search;
+pub mod skill_usage;
 pub mod unity;
 pub mod workflows;

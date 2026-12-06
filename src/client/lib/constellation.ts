@@ -2,6 +2,7 @@ import { polygonHull } from 'd3-polygon';
 import { toolId, type SkillInfo, type ToolInfo, type TreeFile, type TreeFolder, type TreeNode, type TreeTool } from './configmap';
 import { MISSING_COLOR, TOOL_COLOR, categoryColor } from './radial';
 import type { ConfigFile } from './types';
+import type { SizeBy } from './usage';
 
 export type StarKind = 'skill' | 'tool' | 'file' | 'category';
 export type BeamKind = 'call' | 'trigger' | 'tool';
@@ -16,6 +17,8 @@ export interface Star {
   node: TreeNode;
   degree: number;
   members: number;
+  usage: number;
+  weight: number;
 }
 
 export interface Beam {
@@ -42,6 +45,7 @@ export interface GraphInput {
   tools: TreeFolder;
   skillByPath: Map<string, SkillInfo>;
   toolByPath: Map<string, ToolInfo>;
+  usage?: Map<string, number>;
 }
 
 export interface XY {
@@ -77,13 +81,14 @@ const toolLeaves = (root: TreeFolder): TreeTool[] => root.children.flatMap(c => 
 
 const toolBeams = (from: string, f: ConfigFile): Beam[] => f.uses.filter(u => u.via === null).map(u => ({ from, to: toolId(u.path), kind: 'tool' }));
 
-const fileStar = (f: ConfigFile): Star => ({ id: f.path, kind: 'file', name: f.path.split('/').slice(-2).join('/'), category: null, color: FILE_COLOR, node: { type: 'file', id: f.path, name: f.name, file: f, copyOf: null }, degree: 0, members: 0 });
+const fileStar = (f: ConfigFile): Star => ({ id: f.path, kind: 'file', name: f.path.split('/').slice(-2).join('/'), category: null, color: FILE_COLOR, node: { type: 'file', id: f.path, name: f.name, file: f, copyOf: null }, degree: 0, members: 0, usage: 0, weight: 0 });
 
-export function buildGraph(input: GraphInput, folded: Set<string>): Graph {
+export function buildGraph(input: GraphInput, folded: Set<string>, sizeBy: SizeBy = 'links'): Graph {
   const categories = input.skills.children.filter((c): c is TreeFolder => c.type === 'folder');
   const stars: Star[] = [];
   const idByPath = new Map<string, string>();
   const aliases = new Map<string, string>();
+  const usageOf = (f: TreeFile): number => input.usage?.get(f.file.path) ?? 0;
   categories.forEach((cat, i) => {
     const color = categoryColor(i);
     const files = skillFiles(cat);
@@ -91,10 +96,10 @@ export function buildGraph(input: GraphInput, folded: Set<string>): Graph {
       if (!idByPath.has(f.file.path)) idByPath.set(f.file.path, f.id);
       aliases.set(f.id, folded.has(cat.id) ? cat.id : f.id);
     }
-    if (folded.has(cat.id)) stars.push({ id: cat.id, kind: 'category', name: cat.name, category: cat.id, color, node: cat, degree: 0, members: files.length });
-    else for (const f of files) stars.push({ id: f.id, kind: 'skill', name: f.name, category: cat.id, color, node: f, degree: 0, members: 0 });
+    if (folded.has(cat.id)) stars.push({ id: cat.id, kind: 'category', name: cat.name, category: cat.id, color, node: cat, degree: 0, members: files.length, usage: files.reduce((n, f) => n + usageOf(f), 0), weight: 0 });
+    else for (const f of files) stars.push({ id: f.id, kind: 'skill', name: f.name, category: cat.id, color, node: f, degree: 0, members: 0, usage: usageOf(f), weight: 0 });
   });
-  for (const t of toolLeaves(input.tools)) stars.push({ id: t.id, kind: 'tool', name: t.name, category: null, color: t.tool.exists ? TOOL_COLOR : MISSING_COLOR, node: t, degree: 0, members: 0 });
+  for (const t of toolLeaves(input.tools)) stars.push({ id: t.id, kind: 'tool', name: t.name, category: null, color: t.tool.exists ? TOOL_COLOR : MISSING_COLOR, node: t, degree: 0, members: 0, usage: 0, weight: 0 });
   const triggerFiles = new Map<string, ConfigFile>();
   for (const cat of categories) for (const f of skillFiles(cat)) for (const t of input.skillByPath.get(f.file.path)?.triggers ?? []) triggerFiles.set(t.path, t);
   for (const f of triggerFiles.values()) stars.push(fileStar(f));
@@ -127,6 +132,7 @@ export function buildGraph(input: GraphInput, folded: Set<string>): Graph {
     (byId.get(from) as Star).degree += 1;
     (byId.get(to) as Star).degree += 1;
   }
+  for (const s of stars) s.weight = sizeBy === 'usage' ? s.usage : s.degree;
   return { stars, beams, byId, categories: categories.map((c, i) => ({ id: c.id, name: c.name, color: categoryColor(i) })) };
 }
 
@@ -211,7 +217,7 @@ export function labelThreshold(degrees: number[], max: number): number {
   return sorted.filter(d => d >= edge).length <= max ? edge : edge + 1;
 }
 
-export const starRadius = (star: Star): number => (star.kind === 'category' ? 14 + 2 * Math.sqrt(star.members) : 4.5 + 2.2 * Math.sqrt(star.degree));
+export const starRadius = (star: Star): number => (star.kind === 'category' ? 14 + 2 * Math.sqrt(star.members) : 4.5 + 2.2 * Math.sqrt(star.weight));
 
 export const settleTicks = (alphaMin: number, alphaDecay: number): number => Math.ceil(Math.log(alphaMin) / Math.log(1 - alphaDecay));
 

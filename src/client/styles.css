@@ -520,6 +520,10 @@ body {
 .skill-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .skill-desc { font-size: 0.82rem; color: #8b8fa3; margin: 0.35rem 0; }
 .skill-gauges { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
+.usage-spark { display: block; width: 100%; max-width: 260px; height: 32px; margin: 0.4rem 0 0.2rem; }
+.usage-spark rect { fill: #6ea8fe; }
+.usage-spark rect.empty { fill: #2a2f40; }
+.skill-card-usage { margin: -0.2rem 0 0.4rem; }
 .alert-settings { background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; padding: 0.75rem 1rem; display: grid; gap: 0.5rem; font-size: 0.85rem; }
 .alert-settings .toggle { display: flex; align-items: center; gap: 0.6rem; margin: 0; color: #c5c8d0; }
 .alert-settings .toggle input { margin: 0; }
@@ -889,6 +893,9 @@ body {
 .map-constellation-panel { position: relative; display: flex; flex-direction: column; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; height: calc(100vh - 290px); min-height: 480px; overflow: hidden; }
 .constellation-bar { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 0.5rem; border-bottom: 1px solid #222736; }
 .constellation-bar .radial-hint { flex: 1; }
+.constellation-size { display: flex; gap: 0.3rem; align-items: center; font-size: 0.72rem; color: #666; }
+.constellation-size > span { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; margin-right: 0.2rem; }
+.skill-chips-group { display: flex; gap: 0.3rem; margin-right: 0.5rem; }
 .constellation-chips { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
 .constellation-chips .chip-button.off { color: #6b7080; text-decoration: line-through; text-decoration-color: #4a4f5e; }
 .constellation-chips .chip-orphans.active { background: rgba(251, 146, 60, 0.18); outline-color: rgba(251, 146, 60, 0.5); }

@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useInventory } from '../hooks/useInventory';
+import { useSkillUsage } from '../hooks/useSkillUsage';
 import { Icon } from './Icons';
 import { categoriesWith, type SkillInfo } from '../lib/configmap';
 import { previewLines, splitFrontmatter } from '../lib/contents';
 import { editorLink, mapLink } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
 import { placeCard, resolveSkillRef, type Rect } from '../lib/skillrefs';
+import { usageByPath, usageLine } from '../lib/usage';
 import type { FileData, Inventory, MapOverrides } from '../lib/types';
 
 const OPEN_DELAY_MS = 250;
@@ -116,6 +118,8 @@ function CardBody({ path }: { path: string }) {
 export function SkillHoverCard({ anchor, hover }: { anchor: HoverAnchor; hover: HoverCard }) {
   const ctx = useContext(SkillCardContext);
   const navigate = useNavigate();
+  const events = useSkillUsage();
+  const usage = useMemo(() => usageByPath(events, ctx?.infos ?? []), [events, ctx]);
   const resolved = ctx ? resolveSkillRef(anchor.path, ctx.infos) : null;
   if (!ctx || !resolved) return null;
   const { info, copies } = resolved;
@@ -132,6 +136,7 @@ export function SkillHoverCard({ anchor, hover }: { anchor: HoverAnchor; hover: 
         {copies > 0 && <span className="badge badge-copy">+{copies} {copies === 1 ? 'copy' : 'copies'}</span>}
       </div>
       {info.file.description && <p className="skill-card-desc">{info.file.description}</p>}
+      <p className="muted small skill-card-usage">{usageLine(usage.get(info.file.path))}</p>
       <CardBody path={info.file.path} />
       <div className="skill-card-calls">
         <h4>Calls</h4>

@@ -4,6 +4,7 @@ import { fitConstellation, renderConstellation, type ConstellationScene } from '
 import { BEAM_LEGEND, TYPE_CHIPS, buildGraph, seedPositions, starIdFor, type ChipKind, type Graph, type Star } from '../lib/constellation';
 import { KIND_WHAT, USE_LABEL, type FileSource, type SkillInfo, type ToolInfo, type TreeFolder } from '../lib/configmap';
 import { KIND_LABEL, displayPath } from '../lib/format';
+import { SIZE_OPTIONS, usageLine, type SizeBy, type SkillUsage } from '../lib/usage';
 
 interface Props {
   home: string;
@@ -12,6 +13,7 @@ interface Props {
   skillByPath: Map<string, SkillInfo>;
   sourceByPath: Map<string, FileSource>;
   toolByPath: Map<string, ToolInfo>;
+  usage: Map<string, SkillUsage>;
   visible: Set<string> | null;
   selected: string | null;
   select: (id: string) => void;
@@ -19,7 +21,7 @@ interface Props {
   toggleFold: (id: string) => void;
 }
 
-type TipInput = Pick<Props, 'home' | 'skillByPath' | 'sourceByPath'>;
+type TipInput = Pick<Props, 'home' | 'skillByPath' | 'sourceByPath' | 'usage'>;
 
 const linkLine = (star: Star): string => (star.degree === 0 ? 'No links: nothing names it and it names nothing.' : `${star.degree} ${star.degree === 1 ? 'link' : 'links'}`);
 
@@ -35,7 +37,7 @@ function tipLines(p: TipInput, star: Star): string[] {
   const info = p.skillByPath.get(f.path);
   const source = p.sourceByPath.get(f.path)?.note ?? '';
   if (f.kind === 'skill' && info) {
-    return [`/${f.name}`, f.description || KIND_WHAT.skill, `Calls ${info.calls.length}, called by ${info.calledBy.length}, triggered from ${info.triggers.length}`, linkLine(star), source].filter(Boolean);
+    return [`/${f.name}`, f.description || KIND_WHAT.skill, `Calls ${info.calls.length}, called by ${info.calledBy.length}, triggered from ${info.triggers.length}`, linkLine(star), usageLine(p.usage.get(f.path)), source].filter(Boolean);
   }
   return [displayPath(p.home, f.path), f.description, `${KIND_LABEL[f.kind]}, ${f.lines} lines`, linkLine(star), source].filter(Boolean);
 }
@@ -54,13 +56,15 @@ function toggled<T>(set: Set<T>, item: T): Set<T> {
 }
 
 export function ConstellationMap(props: Props) {
-  const { home, skills, tools, skillByPath, sourceByPath, toolByPath, visible, selected, select, folded, toggleFold } = props;
+  const { home, skills, tools, skillByPath, sourceByPath, toolByPath, usage, visible, selected, select, folded, toggleFold } = props;
   const [shown, setShown] = useState<Set<ChipKind>>(ALL_CHIPS);
   const [orphans, setOrphans] = useState(false);
+  const [sizeBy, setSizeBy] = useState<SizeBy>('links');
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const graph = useMemo(() => buildGraph({ skills, tools, skillByPath, toolByPath }, folded), [skills, tools, skillByPath, toolByPath, folded]);
+  const totals = useMemo(() => new Map([...usage].map(([path, u]) => [path, u.total])), [usage]);
+  const graph = useMemo(() => buildGraph({ skills, tools, skillByPath, toolByPath, usage: totals }, folded, sizeBy), [skills, tools, skillByPath, toolByPath, totals, folded, sizeBy]);
   const seeds = useMemo(() => seedPositions(graph), [graph]);
-  const scene = useMemo<ConstellationScene>(() => ({ graph, seeds, visible, shown, orphans, selected: starIdFor(graph, selected), tip: star => tipLines({ home, skillByPath, sourceByPath }, star) }), [graph, seeds, visible, shown, orphans, selected, home, skillByPath, sourceByPath]);
+  const scene = useMemo<ConstellationScene>(() => ({ graph, seeds, visible, shown, orphans, selected: starIdFor(graph, selected), tip: star => tipLines({ home, skillByPath, sourceByPath, usage }, star) }), [graph, seeds, visible, shown, orphans, selected, home, skillByPath, sourceByPath, usage]);
   const orphanCount = graph.stars.filter(s => s.degree === 0).length;
 
   useEffect(() => renderConstellation(host, scene, { select, fold: toggleFold }), [host, scene, select, toggleFold]);
@@ -78,8 +82,14 @@ export function ConstellationMap(props: Props) {
             Orphans <span className="chip-count">{orphanCount}</span>
           </button>
         </div>
+        <span className="constellation-size" role="radiogroup" aria-label="Size by">
+          <span>Size by</span>
+          {SIZE_OPTIONS.map(o => (
+            <button key={o.id} type="button" role="radio" aria-checked={sizeBy === o.id} className={`chip-button ${sizeBy === o.id ? 'active' : ''}`} onClick={() => setSizeBy(o.id)}>{o.label}</button>
+          ))}
+        </span>
         <button type="button" className="btn btn-ghost btn-small" onClick={() => fitConstellation(host)}>Fit</button>
-        <span className="radial-hint">Bigger stars have more links. Hover to trace, drag to pin, click a cluster name to fold it.</span>
+        <span className="radial-hint">{sizeBy === 'usage' ? 'Bigger stars were used more.' : 'Bigger stars have more links.'} Hover to trace, drag to pin, click a cluster name to fold it.</span>
       </div>
       <div ref={setHost} className="constellation-host" />
       <div className="constellation-legend">

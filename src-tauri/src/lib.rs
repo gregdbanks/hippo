@@ -105,6 +105,7 @@ pub fn run() {
             commands::alerts::get_alerts,
             commands::alerts::set_alerts_enabled,
             commands::search::search_configs,
+            commands::skill_usage::skill_usage,
             commands::guides::list_guides,
             commands::guides::read_guide,
             commands::overrides::get_map_overrides,

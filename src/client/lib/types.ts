@@ -161,6 +161,17 @@ export interface MapOverrides {
   skillSources: Record<string, string>;
 }
 
+export type UsageKind = 'loaded' | 'typed';
+
+export interface UsageEvent {
+  id: string;
+  skill: string;
+  kind: UsageKind;
+  at: string;
+  session: string;
+  project: string;
+}
+
 export type NewFileKind = 'claudeRule' | 'cursorRule' | 'claudeSkill' | 'cursorSkill';
 
 export interface FileData {
