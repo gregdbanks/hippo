@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Budget, ConfigFile } from '../types';
-import { countBytes, countLines, displayPath, findMatches, highlightSegments, levelOf, liveBudget, mirrorNeedsRun, mirrorSourcePath, percentOf, skillName, usedBy, worstLevel } from '../format';
+import { countBytes, countLines, displayPath, findMatches, highlightSegments, levelOf, liveBudget, mapLink, mirrorNeedsRun, mirrorSourcePath, percentOf, skillName, usedBy, worstLevel } from '../format';
 
 const budget = (over: Partial<Budget> = {}): Budget => ({
   label: 'Length', used: 0, limit: 200, unit: 'lines', level: 'ok', note: '', source: '', ...over,
@@ -128,5 +128,11 @@ describe('highlightSegments', () => {
 
   it('returns the whole text when nothing matches', () => {
     expect(highlightSegments('abc', [], 0)).toEqual([{ text: 'abc', kind: 'plain' }]);
+  });
+});
+
+describe('mapLink', () => {
+  it('deep links to a file selected on the map, with the path encoded', () => {
+    expect(mapLink('/h/.claude/skills/a b/SKILL.md')).toBe('/map?select=%2Fh%2F.claude%2Fskills%2Fa%20b%2FSKILL.md');
   });
 });

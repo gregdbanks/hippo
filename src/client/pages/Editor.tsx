@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { findFile, useInventory } from '../hooks/useInventory';
+import { useMapOverrides } from '../hooks/useMapOverrides';
 import { Gauge } from '../components/Gauge';
 import { ReferencesPanel } from '../components/ReferencesPanel';
 import { HighlightedEditor } from '../components/HighlightedEditor';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { SettingsView } from '../components/SettingsView';
+import { SkillCardProvider, SkillHoverChip } from '../components/SkillHoverCard';
+import { skillInfos } from '../lib/configmap';
+import { skillRefsOf } from '../lib/skillrefs';
 import { parseSettings } from '../lib/settings';
 import { Link } from 'react-router-dom';
 import type { FileData } from '../lib/types';
-import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, findMatches, formatTokens, liveBudget, mirrorSourcePath } from '../lib/format';
+import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, findMatches, formatTokens, liveBudget, mapLink, mirrorSourcePath } from '../lib/format';
 
 const CONFLICT = 'CONFLICT';
 const draftKey = (path: string) => `hippo-draft:${path}`;
@@ -59,6 +63,9 @@ export default function Editor() {
   const path = params.get('path');
   const { data: inventory, refresh } = useInventory();
   const info = findFile(inventory, path);
+  const [overrides] = useMapOverrides();
+  const skills = useMemo(() => (inventory ? skillInfos(inventory, overrides) : []), [inventory, overrides]);
+  const skillRefs = useMemo(() => (info ? skillRefsOf(info) : new Map<string, string>()), [info]);
 
   const [disk, setDisk] = useState<FileData | null>(null);
   const [base, setBase] = useState('');
@@ -240,6 +247,16 @@ export default function Editor() {
       )}
       {budgets.length > 0 && <div className="gauges">{budgets.map(b => <Gauge key={b.label} budget={b} />)}</div>}
       {info && inventory && <ReferencesPanel file={info} inventory={inventory} />}
+      {info && inventory && skillRefs.size > 0 && (
+        <SkillCardProvider infos={skills} overrides={overrides} home={inventory.home}>
+          <div className="skill-strip">
+            <span>Skills referenced</span>
+            {[...skillRefs].map(([name, skillPath]) => (
+              <SkillHoverChip key={skillPath} path={skillPath} onClick={() => navigate(mapLink(skillPath))}>/{name}</SkillHoverChip>
+            ))}
+          </div>
+        </SkillCardProvider>
+      )}
 
       <div className="editor-container">
         <div className="editor-header">

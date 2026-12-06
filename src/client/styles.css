@@ -654,6 +654,23 @@ body {
 .file-contents-md table { font-size: 0.74rem; }
 .file-contents-md > :last-child { margin-bottom: 0; }
 .file-contents .btn-ghost { margin-top: 0.2rem; }
+.skill-ref { all: unset; cursor: pointer; color: #c9a8ff; border-bottom: 1px dotted rgba(176, 124, 255, 0.6); border-radius: 2px; }
+.skill-ref code { color: inherit; background: rgba(176, 124, 255, 0.12); }
+.skill-ref:hover, .skill-ref:focus-visible { color: #fff; background: rgba(176, 124, 255, 0.18); border-bottom-color: #b07cff; outline: none; }
+.skill-card { position: fixed; z-index: 60; width: 320px; box-sizing: border-box; overflow: auto; padding: 0.7rem 0.8rem; background: #1a1f2e; border: 1px solid #3a4156; border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 0.8rem; color: #c5c8d0; display: flex; flex-direction: column; gap: 0.45rem; }
+.skill-card > * { flex: none; }
+.skill-card-head { display: flex; align-items: center; gap: 0.4rem; color: #fff; font-weight: 600; font-size: 0.9rem; }
+.skill-card-head .ico { width: 15px; height: 15px; }
+.skill-card-desc { margin: 0; font-size: 0.78rem; color: #c5c8d0; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.skill-card .file-contents-md.skill-card-body { flex: 0 1 auto; min-height: 5em; max-height: 9.5em; overflow: auto; font-size: 0.74rem; line-height: 1.45; padding: 0.45rem 0.6rem; }
+.skill-card .skill-card-body h1, .skill-card .skill-card-body h2 { font-size: 0.82rem; margin: 0 0 0.3rem; }
+.skill-card-more { margin: -0.2rem 0 0; font-size: 0.7rem; }
+.skill-card-calls h4 { font-size: 0.64rem; letter-spacing: 0.06em; text-transform: uppercase; color: #666; margin: 0 0 0.25rem; }
+.chip-button.chip-small { font-size: 0.7rem; padding: 0.05rem 0.5rem; }
+.skill-card-links { display: flex; gap: 0.4rem; margin-top: 0.1rem; }
+.skill-card-links .btn { margin: 0; padding: 0.15rem 0.5rem; font-size: 0.7rem; width: auto; }
+.skill-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin: -0.5rem 0 1rem; font-size: 0.72rem; color: #666; }
+.skill-strip > span { margin-right: 0.2rem; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; }
 .map-tools { display: flex; gap: 0.3rem; margin-bottom: 0.4rem; }
 .map-tools .btn.active { background: #252a3a; color: #fff; }
 .map-total { font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }

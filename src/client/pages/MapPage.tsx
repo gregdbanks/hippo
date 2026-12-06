@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useInventory } from '../hooks/useInventory';
+import { useMapOverrides } from '../hooks/useMapOverrides';
 import { Gauge } from '../components/Gauge';
 import { FOLDER_ICONS, Icon } from '../components/Icons';
 import { NewFileButtons } from '../components/NewFileForm';
@@ -9,11 +10,11 @@ import { ConstellationMap } from '../components/ConstellationMap';
 import { LayersMap } from '../components/LayersMap';
 import { RadialMap } from '../components/RadialMap';
 import { ReferencesPanel } from '../components/ReferencesPanel';
+import { SkillCardProvider, SkillHoverChip, SkillRefMarkdown } from '../components/SkillHoverCard';
 import {
   KIND_ICON,
   KIND_WHAT,
   MAP_VIEWS,
-  NO_OVERRIDES,
   USE_ICON,
   USE_LABEL,
   USE_WHAT,
@@ -50,6 +51,7 @@ import { ALL_BANDS, type BandId } from '../lib/layers';
 import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
 import { isMarkdownPath, previewLines, splitFrontmatter } from '../lib/contents';
 import { renderMarkdown } from '../lib/markdown';
+import { skillRefsOf } from '../lib/skillrefs';
 import type { ConfigFile, FileData, Inventory, Kind, MapOverrides, Project } from '../lib/types';
 
 type ToolName = 'claude' | 'cursor';
@@ -60,6 +62,7 @@ interface Model {
   tools: TreeFolder;
   nodes: Map<string, TreeNode>;
   ancestors: Map<string, string[]>;
+  skillList: SkillInfo[];
   skillByPath: Map<string, SkillInfo>;
   sourceByPath: Map<string, FileSource>;
   toolByPath: Map<string, ToolInfo>;
@@ -76,6 +79,7 @@ function buildModel(inv: Inventory, overrides: MapOverrides): Model {
     skills,
     tools,
     ...indexTree([files, skills, tools]),
+    skillList: infos,
     skillByPath: new Map(infos.map(i => [i.file.path, i])),
     sourceByPath: sourcesByPath(inv, overrides),
     toolByPath: new Map(toolList.map(t => [t.path, t])),
@@ -106,16 +110,13 @@ function defaultExpanded(model: Model, selected: string | null): Set<string> {
 
 const baseName = (path: string): string => path.split('/').pop() ?? path;
 
-function loadOverrides(set: (o: MapOverrides) => void): () => void {
-  let live = true;
-  invoke<MapOverrides>('get_map_overrides').then(o => { if (live) set(o); }).catch(() => undefined);
-  return () => { live = false; };
-}
-
 const viewFromUrl = (wanted: string | null): MapView => (isMapView(wanted) ? wanted : readMapView());
 
-function selectFromUrl(id: string | null, set: (id: string) => void): () => void {
-  if (id) set(id);
+function selectFromUrl(wanted: string | null, handled: string | null, select: (id: string) => void, setHandled: (id: string) => void): () => void {
+  if (wanted && wanted !== handled) {
+    select(wanted);
+    setHandled(wanted);
+  }
   return () => undefined;
 }
 
@@ -361,9 +362,9 @@ function SkillChips({ files, select, empty }: { files: ConfigFile[]; select: (id
   if (files.length === 0) return <p className="muted small">{empty}</p>;
   return (
     <div className="chips">
-      {files.map(f => (
-        <button key={f.path} type="button" className="chip-button" onClick={() => select(f.path)}>{f.kind === 'skill' ? `/${f.name}` : f.name}</button>
-      ))}
+      {files.map(f => (f.kind === 'skill'
+        ? <SkillHoverChip key={f.path} path={f.path} onClick={() => select(f.path)}>/{f.name}</SkillHoverChip>
+        : <button key={f.path} type="button" className="chip-button" onClick={() => select(f.path)}>{f.name}</button>))}
     </div>
   );
 }
@@ -484,10 +485,12 @@ function loadContents(path: string, set: (s: ContentsState) => void): () => void
   return () => { live = false; };
 }
 
-function ContentsBody({ path, text, showAll }: { path: string; text: string; showAll: boolean }) {
+function ContentsBody({ f, text, showAll }: { f: ConfigFile; text: string; showAll: boolean }) {
   const preview = showAll ? { text, hidden: 0 } : previewLines(text);
-  if (isMarkdownPath(path)) return <div className="guide file-contents-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.text) }} />;
-  return <pre className="file-contents-pre">{preview.text}</pre>;
+  const refs = useMemo(() => skillRefsOf(f), [f]);
+  if (!isMarkdownPath(f.path)) return <pre className="file-contents-pre">{preview.text}</pre>;
+  if (refs.size === 0) return <div className="guide file-contents-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.text) }} />;
+  return <SkillRefMarkdown className="guide file-contents-md" text={preview.text} refs={refs} />;
 }
 
 function FileContents({ f }: { f: ConfigFile }) {
@@ -505,7 +508,7 @@ function FileContents({ f }: { f: ConfigFile }) {
       {state.status === 'loading' && <p className="muted small">Loading...</p>}
       {state.status === 'error' && <p className="small text-warn">Couldn't read this file: {state.message}</p>}
       {split && split.description && split.description !== f.description && <p className="muted small">{split.description}</p>}
-      {split && (split.body.trim() ? <ContentsBody path={f.path} text={split.body} showAll={showAll} /> : <p className="muted small">Empty file.</p>)}
+      {split && (split.body.trim() ? <ContentsBody f={f} text={split.body} showAll={showAll} /> : <p className="muted small">Empty file.</p>)}
       {hidden > 0 && (
         <button type="button" className="btn btn-ghost btn-small" onClick={() => setShowAll(v => !v)}>
           {showAll ? 'Show less' : `Show all (${hidden} more lines)`}
@@ -562,21 +565,27 @@ export default function MapPage() {
   const { data, loading, error } = useInventory();
   const [params] = useSearchParams();
   const [view, setView] = useState<MapView>(() => viewFromUrl(params.get('view')));
-  const [overrides, setOverrides] = useState<MapOverrides>(NO_OVERRIDES);
+  const [overrides, setOverrides] = useMapOverrides();
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(ALL);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [selected, setSelected] = useState<string | null>(params.get('select'));
+  const [handled, setHandled] = useState<string | null>(params.get('select'));
   const [tool, setTool] = useState<ToolName>('claude');
   const [openBands, setOpenBands] = useState<Set<BandId>>(() => new Set<BandId>(['always', 'project', 'event']));
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
 
-  const wanted = params.get('select');
-  useEffect(() => loadOverrides(setOverrides), []);
-  useEffect(() => selectFromUrl(wanted, setSelected), [wanted]);
-  useEffect(() => scrollRowIntoView(selected), [selected]);
-
   const model = useMemo(() => (data ? buildModel(data, overrides) : null), [data, overrides]);
+  const select = useCallback((id: string) => {
+    const above = model?.ancestors.get(id) ?? [];
+    setSelected(id);
+    setExpanded(prev => (model ? new Set([...(prev ?? defaultExpanded(model, selected)), ...above]) : prev));
+    setFolded(prev => new Set([...prev].filter(f => !above.includes(f))));
+  }, [model, selected]);
+
+  const wanted = params.get('select');
+  useEffect(() => selectFromUrl(wanted, handled, select, setHandled), [wanted, handled, select]);
+  useEffect(() => scrollRowIntoView(selected), [selected]);
 
   if (loading && !data) return <div className="loading">Scanning config files...</div>;
   if (error) return <div className="error-msg">{error}</div>;
@@ -586,11 +595,6 @@ export default function MapPage() {
   const visible = visibleWith(model, query, sourceFilter);
   const activeView = MAP_VIEWS.find(v => v.id === view)?.ready ? view : 'tree';
   const chooseView = (v: MapView) => { writeMapView(localStorage, v); setView(v); };
-  const select = (id: string) => {
-    setSelected(id);
-    setExpanded(new Set([...open, ...(model.ancestors.get(id) ?? [])]));
-    setFolded(new Set([...folded].filter(f => !(model.ancestors.get(id) ?? []).includes(f))));
-  };
   const toggle = (id: string) => {
     const next = new Set(open);
     if (next.has(id)) next.delete(id);
@@ -664,11 +668,13 @@ export default function MapPage() {
           </div>
         )}
         <aside className="map-detail">
-          {!node && <Legend />}
-          {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
-          {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} />}
-          {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
-          {node?.type === 'tool' && <ToolDetail node={node} inv={data} toolByPath={model.toolByPath} select={select} />}
+          <SkillCardProvider infos={model.skillList} overrides={overrides} home={data.home}>
+            {!node && <Legend />}
+            {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
+            {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} />}
+            {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
+            {node?.type === 'tool' && <ToolDetail node={node} inv={data} toolByPath={model.toolByPath} select={select} />}
+          </SkillCardProvider>
         </aside>
       </div>
     </>

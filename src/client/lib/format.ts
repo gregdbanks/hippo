@@ -118,6 +118,10 @@ export function editorLink(path: string): string {
   return `/edit?path=${encodeURIComponent(path)}`;
 }
 
+export function mapLink(path: string): string {
+  return `/map?select=${encodeURIComponent(path)}`;
+}
+
 export interface TextMatch {
   start: number;
   end: number;

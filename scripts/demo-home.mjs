@@ -58,7 +58,7 @@ write('.claude/settings.json', JSON.stringify({
 
 const skill = (name, description, body) => write(`.claude/skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`);
 skill('browser-testing', 'Use whenever testing anything a user can see in the storefront or mobile app. Covers the dev server, light and dark mode, phone width and what counts as a real repro.',
-  '# Browser testing\n\n- Dev server on port 3000.\n- Check light mode, dark mode, desktop and 390px.\n- Say what was faked (stubbed responses, injected state).');
+  '# Browser testing\n\n- Dev server on port 3000.\n- Check light mode, dark mode, desktop and 390px.\n- Compare before and after shots with the `visual-diff` skill.\n- Say what was faked (stubbed responses, injected state).');
 skill('writing-prs', 'Use when writing a commit message, PR description or review reply. Covers tone, length and the pre-commit cleanup.',
   '# Writing PRs\n\n- Review the full diff first.\n- Run the `browser-testing` skill on anything visual before asking to commit.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.\n- Check the description with `~/notes-tools/lint_notes.py --type pr draft.txt`, then post it with `~/notes-tools/publish_notes.sh`.');
 write('notes-tools/lint_notes.py', `#!/usr/bin/env python3
