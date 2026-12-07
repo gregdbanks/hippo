@@ -100,8 +100,6 @@ pub fn run() {
             commands::memories::get_memories,
             commands::memories::create_memory,
             commands::memories::sync_memory_index,
-            commands::unity::share_with_cursor,
-            commands::unity::mirror_rules_to_cursor,
             commands::alerts::get_alerts,
             commands::alerts::set_alerts_enabled,
             commands::search::search_configs,

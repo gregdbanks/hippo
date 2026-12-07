@@ -55,14 +55,13 @@ import {
   type TreeTool,
 } from '../lib/configmap';
 import { ALL_BANDS, type BandId } from '../lib/layers';
-import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, formatTokens, percentOf, timeAgo, worstLevel } from '../lib/format';
+import { KIND_LABEL, LOADING_LABEL, displayPath, editorLink, formatTokens, percentOf, timeAgo, worstLevel } from '../lib/format';
 import { SKILL_ORDERS, USAGE_DAYS, firstRecorded, isUnused, orderSkills, shortDate, unusedSummary, usageByPath, useCountLabel, type SkillOrder, type SkillUsage } from '../lib/usage';
 import { isMarkdownPath, previewLines, splitFrontmatter } from '../lib/contents';
 import { renderMarkdown } from '../lib/markdown';
 import { skillRefsOf } from '../lib/skillrefs';
 import type { ConfigFile, FileData, Inventory, Kind, MapOverrides, Project, UsageEvent } from '../lib/types';
 
-type ToolName = 'claude' | 'cursor';
 
 interface Model {
   files: TreeFolder;
@@ -268,23 +267,15 @@ function Legend() {
   );
 }
 
-function SessionSection({ project, inv, tool, setTool }: { project: Project; inv: Inventory; tool: ToolName; setTool: (t: ToolName) => void }) {
-  const session = tool === 'claude' ? project.claudeSession : project.cursorSession;
+function SessionSection({ project, inv }: { project: Project; inv: Inventory }) {
+  const session = project.claudeSession;
   return (
     <div className="detail-section">
       <h3>Start a session here</h3>
-      <div className="map-tools" role="radiogroup" aria-label="Tool">
-        {(['claude', 'cursor'] as ToolName[]).map(t => (
-          <button key={t} type="button" role="radio" aria-checked={tool === t} className={`btn btn-ghost btn-small ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)}>
-            {t === 'claude' ? 'Claude' : 'Cursor'}
-          </button>
-        ))}
-      </div>
       <p className="map-total">
-        {tool === 'claude' ? 'Claude' : 'Cursor'} loads <strong>{formatTokens(session.tokens)} tokens</strong> before you type anything
+        Claude loads <strong>{formatTokens(session.tokens)} tokens</strong> before you type anything
         <span className="muted"> ({percentOf(session.tokens, inv.contextWindow)} of a {(inv.contextWindow / 1000).toFixed(0)}K context window)</span>
       </p>
-      {tool === 'cursor' && <p className="muted small">Cursor's global User Rules live in Cursor Settings &gt; Rules, not in files, so they can't be shown here.</p>}
       <ul className="session-items">
         {session.items.map(item => (
           <li key={item.path}><Link to={editorLink(item.path)}>{item.label}</Link><span className="muted small">{formatTokens(item.tokens)}</span></li>
@@ -338,7 +329,7 @@ function FolderSource({ path, overrides, setOverrides }: { path: string; overrid
   );
 }
 
-function FolderDetail({ node, inv, overrides, setOverrides, tool, setTool }: { node: TreeFolder; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void; tool: ToolName; setTool: (t: ToolName) => void }) {
+function FolderDetail({ node, inv, overrides, setOverrides }: { node: TreeFolder; inv: Inventory; overrides: MapOverrides; setOverrides: (o: MapOverrides) => void }) {
   const copies = node.fileCount - Object.values(node.counts).reduce((a, b) => a + b, 0);
   return (
     <>
@@ -353,7 +344,7 @@ function FolderDetail({ node, inv, overrides, setOverrides, tool, setTool }: { n
           {copies > 0 && <span className="badge badge-copy">{copies} worktree {copies === 1 ? 'copy' : 'copies'}</span>}
         </div>
       </div>
-      {node.project && <SessionSection project={node.project} inv={inv} tool={tool} setTool={setTool} />}
+      {node.project && <SessionSection project={node.project} inv={inv} />}
       {node.project && <div className="detail-section"><NewFileButtons root={node.project.root} kinds={['claudeRule', 'claudeSkill']} /></div>}
       {node.path && <IconPicker path={node.path} overrides={overrides} setOverrides={setOverrides} />}
       {node.path && <FolderSource path={node.path} overrides={overrides} setOverrides={setOverrides} />}
@@ -593,7 +584,6 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
       <div className="detail-path">{displayPath(inv.home, f.path)}</div>
       <div className="chips">
         <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>
-        <span className={`badge badge-tool-${f.tool}`}>{TOOL_LABEL[f.tool]}</span>
         <span className={`badge badge-load-${f.loading}`}>{LOADING_LABEL[f.loading]}</span>
         {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
       </div>
@@ -611,7 +601,6 @@ function FileDetail({ node, inv, overrides, setOverrides, select, skillByPath, s
       <div className="detail-section">
         <h3>When it loads</h3>
         <p>{f.loadingNote}</p>
-        {f.mirroredFrom && <p className="muted small">Mirrored by Hippo from {f.mirroredFrom}. Edit the Claude rule, not this copy.</p>}
         {f.linkTarget && <p className="muted small">Symlink to {f.linkTarget}.</p>}
       </div>
       <div className="detail-section">
@@ -642,7 +631,6 @@ export default function MapPage() {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(params.get('select'));
   const [handled, setHandled] = useState<string | null>(params.get('select'));
-  const [tool, setTool] = useState<ToolName>('claude');
   const [openBands, setOpenBands] = useState<Set<BandId>>(() => new Set<BandId>(['always', 'project', 'event']));
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
 
@@ -704,7 +692,7 @@ export default function MapPage() {
     <>
       <h1>Map</h1>
       <p className="page-subtitle">
-        Every config file Claude and Cursor read: where it lives, when it loads and how big it is. Open folders with the arrow, pick anything for details.
+        Every config file Claude reads: where it lives, when it loads and how big it is. Open folders with the arrow, pick anything for details.
       </p>
 
       <div className="map-toolbar">
@@ -739,7 +727,7 @@ export default function MapPage() {
 
       <div className="map-layout">
         {activeView === 'layers' ? (
-          <LayersMap inv={data} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} tool={tool} setTool={setTool} openBands={openBands} toggleBand={toggleBand} />
+          <LayersMap inv={data} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} visible={visible} selected={selected} select={select} openBands={openBands} toggleBand={toggleBand} />
         ) : activeView === 'constellation' ? (
           <ConstellationMap home={data.home} skills={model.skills} tools={model.tools} skillByPath={model.skillByPath} sourceByPath={model.sourceByPath} toolByPath={model.toolByPath} usage={model.usage} visible={visible} selected={selected} select={select} folded={folded} toggleFold={toggleFold} />
         ) : activeView === 'radial' ? (
@@ -754,7 +742,7 @@ export default function MapPage() {
         <aside className="map-detail">
           <SkillCardProvider infos={model.skillList} overrides={overrides} home={data.home}>
             {!node && <Legend />}
-            {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} tool={tool} setTool={setTool} />}
+            {node?.type === 'folder' && <FolderDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} />}
             {node?.type === 'file' && <FileDetail node={node} inv={data} overrides={overrides} setOverrides={setOverrides} select={select} skillByPath={model.skillByPath} skillList={model.skillList} sourceByPath={model.sourceByPath} usage={model.usage} since={since} filterSource={setSourceFilter} />}
             {node?.type === 'link' && <LinkDetail node={node} inv={data} select={select} />}
             {node?.type === 'tool' && <ToolDetail node={node} inv={data} toolByPath={model.toolByPath} select={select} />}

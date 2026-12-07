@@ -6,7 +6,7 @@
     "steps": [
       {
         "title": "Start on Overview",
-        "text": "Hippo scans every Claude and Cursor config file on your Mac. Anything over or near its size limit shows under Needs attention.",
+        "text": "Hippo scans every Claude Code config file on your Mac. Anything over or near its size limit shows under Needs attention.",
         "route": "/",
         "hotspots": [
           {
@@ -35,21 +35,6 @@
           {
             "selector": ".file-refs",
             "label": "Skills and docs this file points to"
-          }
-        ]
-      },
-      {
-        "title": "Cursor files",
-        "text": "Cursor's side of the same projects. Not synced means Cursor can't see some of the Claude instructions or rules yet.",
-        "route": "/cursor",
-        "hotspots": [
-          {
-            "selector": ".badge-warn-count",
-            "label": "Needs a click to sync"
-          },
-          {
-            "selector": "text=User Rules",
-            "label": "Cursor's global rules live in its settings"
           }
         ]
       },
@@ -339,7 +324,7 @@
     "steps": [
       {
         "title": "Choose your starting folder",
-        "text": "Claude and Cursor load different files depending on the folder you open. In the Tree view, pick the one you start in.",
+        "text": "Claude loads different files depending on the folder you open. In the Tree view, pick the one you start in.",
         "route": "/map",
         "capture": "/map?select=~/code/storefront",
         "hotspots": [
@@ -382,23 +367,6 @@
           {
             "selector": ".map-detail .session-items",
             "label": "Everything this folder loads, in order"
-          }
-        ]
-      },
-      {
-        "title": "Compare with Cursor",
-        "text": "Switch to Cursor to see what it loads in the same folder. Linking AGENTS.md and mirroring rules makes the two match.",
-        "route": "/map",
-        "capture": "/map?select=~/code/storefront",
-        "actions": [
-          {
-            "click": "role=radio[name='Cursor']"
-          }
-        ],
-        "hotspots": [
-          {
-            "selector": ".map-tools",
-            "label": "Switch tools"
           }
         ]
       }
@@ -718,87 +686,6 @@
     ]
   },
   {
-    "id": "claude-and-cursor",
-    "title": "Make a rule work in Claude and Cursor",
-    "summary": "Write rules once on the Claude side and mirror them to Cursor.",
-    "steps": [
-      {
-        "title": "Rules live on the Claude side",
-        "text": "Write project rules in the project's .claude/rules folder. A rule without paths: loads every session; with paths: only for matching files.",
-        "route": "/claude",
-        "actions": [
-          {
-            "click": ".project-section summary:has-text('~/code/storefront')"
-          }
-        ],
-        "hotspots": [
-          {
-            "selector": ".project-section:has-text('~/code/storefront') tr:has-text('forms.md')",
-            "label": "Only loads for form files"
-          },
-          {
-            "selector": ".project-section:has-text('~/code/storefront') tr:has-text('style.md')",
-            "label": "Loads every session"
-          }
-        ]
-      },
-      {
-        "title": "Cursor flags what it can't see",
-        "text": "On the Cursor page, a project with Claude rules that Cursor doesn't have yet shows Not synced.",
-        "route": "/cursor",
-        "actions": [
-          {
-            "click": ".project-section summary:has-text('~/code/storefront')"
-          }
-        ],
-        "hotspots": [
-          {
-            "selector": ".project-section:has-text('~/code/storefront') .sync-panel",
-            "label": "What's missing"
-          },
-          {
-            "selector": ".project-section:has-text('~/code/storefront') .badge-warn-count",
-            "label": "Not synced"
-          }
-        ]
-      },
-      {
-        "title": "Mirror the rules",
-        "text": "Mirror rules to Cursor creates a matching Cursor rule for each Claude rule. paths: becomes Cursor's globs.",
-        "route": "/cursor",
-        "actions": [
-          {
-            "click": ".project-section summary:has-text('~/code/storefront')"
-          },
-          {
-            "click": "button:has-text('Mirror rules to Cursor')"
-          },
-          {
-            "wait": 400
-          }
-        ],
-        "hotspots": [
-          {
-            "selector": ".sync-panel .success-msg",
-            "label": "Done: one Cursor rule per Claude rule"
-          }
-        ]
-      },
-      {
-        "title": "Keep editing the Claude rule",
-        "text": "From now on, edit only the Claude rule and mirror again. Hippo only updates the copies it made, never Cursor rules you wrote by hand.",
-        "route": "/claude",
-        "capture": "/edit?path={home}/code/storefront/.claude/rules/style.md",
-        "hotspots": [
-          {
-            "selector": ".hl-area",
-            "label": "Edit here, then mirror again"
-          }
-        ]
-      }
-    ]
-  },
-  {
     "id": "undo-an-edit",
     "title": "Undo a bad edit",
     "summary": "Bring back an earlier version of any file.",
@@ -884,7 +771,7 @@
   {
     "id": "alerts",
     "title": "Stay on top of it with alerts",
-    "summary": "Get notified when a file crosses a limit or a project drifts from Cursor.",
+    "summary": "Get notified when a file crosses a limit.",
     "steps": [
       {
         "title": "Turn alerts on",

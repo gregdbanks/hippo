@@ -3,7 +3,6 @@ import { displayPath } from './format';
 import { parseSettings, sectionsOf } from './settings';
 import type { IconName } from './configmap';
 
-export type ToolName = 'claude' | 'cursor';
 export type BandId = 'always' | 'project' | 'demand' | 'event' | 'never';
 
 export const ALL_BANDS: BandId[] = ['always', 'project', 'demand', 'event', 'never'];
@@ -78,12 +77,7 @@ export function startFolders(inv: Inventory): StartFolder[] {
 
 const inside = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
-const globalFiles = (inv: Inventory, tool: ToolName): ConfigFile[] => (tool === 'claude' ? inv.claudeGlobal : inv.cursorGlobal);
-
-const forTool = (tool: ToolName) => (f: ConfigFile) => f.tool === 'shared' || f.tool === tool;
-
-function homeSession(inv: Inventory, tool: ToolName): SessionLoad {
-  if (tool === 'cursor') return { tokens: 0, items: [] };
+function homeSession(inv: Inventory): SessionLoad {
   const listings = new Map<string, LoadItem>();
   for (const p of inv.projects) for (const item of p.claudeSession.items) if (!listings.has(item.path)) listings.set(item.path, item);
   const items: LoadItem[] = [];
@@ -94,16 +88,15 @@ function homeSession(inv: Inventory, tool: ToolName): SessionLoad {
   return { tokens: items.reduce((n, i) => n + i.tokens, 0), items };
 }
 
-export function sessionFor(inv: Inventory, root: string, tool: ToolName): SessionLoad {
+export function sessionFor(inv: Inventory, root: string): SessionLoad {
   const project = inv.projects.find(p => p.root === root && p.exists);
-  if (!project) return homeSession(inv, tool);
-  return tool === 'claude' ? project.claudeSession : project.cursorSession;
+  return project ? project.claudeSession : homeSession(inv);
 }
 
-export function loadMeter(inv: Inventory, root: string, tool: ToolName): LoadMeter {
-  const globals = new Set(globalFiles(inv, tool).map(f => f.path));
-  const always = sessionFor(inv, root, tool).items.filter(i => globals.has(i.path)).reduce((n, i) => n + i.tokens, 0);
-  const total = sessionFor(inv, root, tool).tokens;
+export function loadMeter(inv: Inventory, root: string): LoadMeter {
+  const globals = new Set(inv.claudeGlobal.map(f => f.path));
+  const always = sessionFor(inv, root).items.filter(i => globals.has(i.path)).reduce((n, i) => n + i.tokens, 0);
+  const total = sessionFor(inv, root).tokens;
   return { always, project: total - always, total, contextWindow: inv.contextWindow };
 }
 
@@ -117,39 +110,36 @@ function group(title: string, items: LayerItem[], note: string | null = null, fo
   return items.length ? [{ title, note, folded, items }] : [];
 }
 
-const PROJECT_TITLE: Record<ToolName, Partial<Record<Kind, string>>> = {
-  claude: { instructions: 'CLAUDE.md chain, home down to this folder', rule: 'Rules without paths', memoryIndex: 'Memory index (first 200 lines)', skill: 'Project skill descriptions' },
-  cursor: { instructions: 'Instructions in this folder', rule: 'Rules that always apply', memoryIndex: 'Memory index (first 200 lines)', skill: 'Project skill descriptions' },
-};
+const PROJECT_TITLE: Partial<Record<Kind, string>> = { instructions: 'CLAUDE.md chain, home down to this folder', rule: 'Rules without paths', memoryIndex: 'Memory index (first 200 lines)' };
 
 const PROJECT_ORDER: Kind[] = ['instructions', 'rule', 'memoryIndex'];
 
-function projectGroups(inv: Inventory, tool: ToolName, session: SessionLoad, byPath: Map<string, ConfigFile>, project: Project | null): LayerGroup[] {
-  const globals = new Set(globalFiles(inv, tool).map(f => f.path));
+function projectGroups(inv: Inventory, session: SessionLoad, byPath: Map<string, ConfigFile>, project: Project | null): LayerGroup[] {
+  const globals = new Set(inv.claudeGlobal.map(f => f.path));
   const seen = new Set<string>();
   const items = session.items.filter(i => !globals.has(i.path) && !seen.has(i.path) && seen.add(i.path)).map(i => item(byPath.get(i.path) ?? null, i.path, i.tokens));
   const kindOf = (i: LayerItem): Kind => i.file?.kind ?? 'instructions';
-  const groups = PROJECT_ORDER.flatMap(kind => group(PROJECT_TITLE[tool][kind] ?? kind, items.filter(i => kindOf(i) === kind && kindOf(i) !== 'skill')));
-  const settings = (project?.files ?? []).filter(forTool(tool)).filter(f => f.kind === 'settings').map(f => item(f, f.path, null));
+  const groups = PROJECT_ORDER.flatMap(kind => group(PROJECT_TITLE[kind] ?? kind, items.filter(i => kindOf(i) === kind && kindOf(i) !== 'skill')));
+  const settings = (project?.files ?? []).filter(f => f.kind === 'settings').map(f => item(f, f.path, null));
   const skills = items.filter(i => kindOf(i) === 'skill');
   const other = items.filter(i => !PROJECT_ORDER.includes(kindOf(i)) && kindOf(i) !== 'skill');
   return [
     ...groups,
     ...group('Project settings (read as config)', settings),
-    ...group(PROJECT_TITLE[tool].skill ?? 'Skills', skills, 'Only the name and description. The body loads when the skill is used.', true),
+    ...group('Project skill descriptions', skills, 'Only the name and description. The body loads when the skill is used.', true),
     ...group('Also loaded', other),
   ];
 }
 
-export function assignBands(inv: Inventory, root: string, tool: ToolName, hooks: HookRow[]): Band[] {
+export function assignBands(inv: Inventory, root: string, hooks: HookRow[]): Band[] {
   const project = inv.projects.find(p => p.root === root && p.exists) ?? null;
-  const session = sessionFor(inv, root, tool);
+  const session = sessionFor(inv, root);
   const sessionTokens = new Map(session.items.map(i => [i.path, i.tokens]));
-  const all = [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files), ...inv.profiles.flatMap(p => p.files)];
+  const all = [...inv.claudeGlobal, ...inv.projects.flatMap(p => p.files), ...inv.profiles.flatMap(p => p.files)];
   const byPath = new Map(all.map(f => [f.path, f]));
-  const globals = globalFiles(inv, tool).filter(forTool(tool));
-  const chain = inv.projects.filter(p => p.exists && inside(root, p.root)).sort(byRoot).flatMap(p => p.files).filter(forTool(tool));
-  const own = (project?.files ?? []).filter(forTool(tool));
+  const globals = inv.claudeGlobal;
+  const chain = inv.projects.filter(p => p.exists && inside(root, p.root)).sort(byRoot).flatMap(p => p.files);
+  const own = project?.files ?? [];
   const inSession = (f: ConfigFile) => sessionTokens.has(f.path);
   const measured = (f: ConfigFile) => sessionTokens.get(f.path) ?? null;
   const chainOnly = chain.filter(f => !own.includes(f));
@@ -170,8 +160,6 @@ export function assignBands(inv: Inventory, root: string, tool: ToolName, hooks:
     ...group('Skill bodies', [...globals, ...chain].filter(f => f.kind === 'skill').map(f => item(f, f.path, f.tokens)), 'Loaded when the description matches your ask or you type /name. Shown below by category.', true),
     ...group('Memory files for this project', own.filter(f => f.kind === 'memory').map(f => item(f, f.path, f.tokens))),
     ...group('Rules scoped with paths', [...globals, ...chain].filter(f => f.kind === 'rule' && f.loading === 'scoped').map(f => item(f, f.path, f.tokens))),
-    ...group('Rules Cursor picks when relevant', chain.filter(f => f.kind === 'rule' && f.loading === 'agentDecides').map(f => item(f, f.path, f.tokens))),
-    ...group('Rules used when @-mentioned', chain.filter(f => f.kind === 'rule' && f.loading === 'manual').map(f => item(f, f.path, f.tokens))),
     ...group('Reference docs', [...globals, ...chain].filter(f => f.kind === 'reference').map(f => item(f, f.path, f.tokens))),
     ...group('Subagents', [...globals, ...chain].filter(f => f.kind === 'agent').map(f => item(f, f.path, f.tokens)), 'Each runs with its own context. Claude picks one by its description, or you @-mention it.'),
     ...group('Slash commands', [...globals, ...chain].filter(f => f.kind === 'command').map(f => item(f, f.path, f.tokens)), 'Only when you type /name.'),
@@ -180,14 +168,13 @@ export function assignBands(inv: Inventory, root: string, tool: ToolName, hooks:
   ];
 
   const never: LayerGroup[] = [
-    ...group('Skipped by Claude', chain.filter(f => f.loading === 'skipped' && !inSession(f)).map(f => item(f, f.path, null, f.loadingNote || null)), 'A CLAUDE.md applies here, so Claude reads that instead. Cursor still loads it.'),
-    ...group('Ignored by Cursor', chain.filter(f => f.loading === 'ignored').map(f => item(f, f.path, null, f.loadingNote || null))),
-    ...group('Other profiles', tool === 'claude' ? inv.profiles.flatMap(p => p.files).map(f => item(f, f.path, null)) : [], 'Only used when CLAUDE_CONFIG_DIR points at that profile.'),
+    ...group('Skipped by Claude', chain.filter(f => f.loading === 'skipped' && !inSession(f)).map(f => item(f, f.path, null, f.loadingNote || null)), 'A CLAUDE.md applies here, so Claude reads that instead.'),
+    ...group('Other profiles', inv.profiles.flatMap(p => p.files).map(f => item(f, f.path, null)), 'Only used when CLAUDE_CONFIG_DIR points at that profile.'),
   ];
 
   const bands: Omit<Band, 'count'>[] = [
     { id: 'always', ...BAND_HEAD.always, groups: always, hooks: [] },
-    { id: 'project', ...BAND_HEAD.project, groups: projectGroups(inv, tool, session, byPath, project), hooks: [] },
+    { id: 'project', ...BAND_HEAD.project, groups: projectGroups(inv, session, byPath, project), hooks: [] },
     { id: 'demand', ...BAND_HEAD.demand, groups: demand, hooks: [] },
     { id: 'event', ...BAND_HEAD.event, groups: [], hooks },
     { id: 'never', ...BAND_HEAD.never, groups: never, hooks: [] },
@@ -197,7 +184,7 @@ export function assignBands(inv: Inventory, root: string, tool: ToolName, hooks:
 
 export function settingsPaths(inv: Inventory, root: string): string[] {
   const project = inv.projects.find(p => p.root === root && p.exists);
-  return [...inv.claudeGlobal, ...(project?.files ?? [])].filter(f => f.kind === 'settings' && f.tool === 'claude').map(f => f.path);
+  return [...inv.claudeGlobal, ...(project?.files ?? [])].filter(f => f.kind === 'settings').map(f => f.path);
 }
 
 export function hookRows(texts: { path: string; text: string }[]): HookRow[] {

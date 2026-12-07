@@ -7,9 +7,7 @@ import { useInventory } from '../hooks/useInventory';
 
 const KIND_TEXT: Record<NewFileKind, { button: string; placeholder: string }> = {
   claudeRule: { button: 'New rule', placeholder: 'rule name, e.g. api-style' },
-  cursorRule: { button: 'New rule', placeholder: 'rule name, e.g. api-style' },
   claudeSkill: { button: 'New skill', placeholder: 'skill name, e.g. triage' },
-  cursorSkill: { button: 'New skill', placeholder: 'skill name, e.g. triage' },
 };
 
 export function NewFileButtons({ root, kinds }: { root: string; kinds: NewFileKind[] }) {

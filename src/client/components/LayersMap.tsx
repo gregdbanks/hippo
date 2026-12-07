@@ -4,7 +4,7 @@ import { Icon } from './Icons';
 import { KIND_ICON, USE_ICON, type FileSource, type SkillInfo, type ToolInfo, type TreeFolder } from '../lib/configmap';
 import { displayPath, formatTokens, percentOf } from '../lib/format';
 import { TOOL_COLOR, categoryColor, skillEdges, toolEdges, type RadialEdge } from '../lib/radial';
-import { arrowPath, assignBands, filterBands, hookRows, loadMeter, settingsPaths, startFolders, type Band, type BandId, type Box, type HookRow, type LayerGroup, type LayerItem, type ToolName } from '../lib/layers';
+import { arrowPath, assignBands, filterBands, hookRows, loadMeter, settingsPaths, startFolders, type Band, type BandId, type Box, type HookRow, type LayerGroup, type LayerItem } from '../lib/layers';
 import type { FileData, Inventory } from '../lib/types';
 
 interface Props {
@@ -17,8 +17,6 @@ interface Props {
   visible: Set<string> | null;
   selected: string | null;
   select: (id: string) => void;
-  tool: ToolName;
-  setTool: (t: ToolName) => void;
   openBands: Set<BandId>;
   toggleBand: (id: BandId) => void;
 }
@@ -161,8 +159,8 @@ function BandSection({ band, open, home, selected, sourceByPath, select, toggle 
   );
 }
 
-function Meter({ inv, root, tool }: { inv: Inventory; root: string; tool: ToolName }) {
-  const m = loadMeter(inv, root, tool);
+function Meter({ inv, root }: { inv: Inventory; root: string }) {
+  const m = loadMeter(inv, root);
   const pct = (n: number) => `${Math.min(100, (n / m.contextWindow) * 100)}%`;
   return (
     <div className="layers-meter" title="Tokens in context before your first message">
@@ -175,7 +173,7 @@ function Meter({ inv, root, tool }: { inv: Inventory; root: string; tool: ToolNa
 const connected = (arrows: Arrow[], id: string | null): Set<string> => new Set(id === null ? [] : arrows.filter(a => a.from === id || a.to === id).flatMap(a => [a.from, a.to]));
 
 export function LayersMap(props: Props) {
-  const { inv, skills, tools, skillByPath, sourceByPath, toolByPath, visible, selected, select, tool, setTool, openBands, toggleBand } = props;
+  const { inv, skills, tools, skillByPath, sourceByPath, toolByPath, visible, selected, select, openBands, toggleBand } = props;
   const [root, setRoot] = useState(inv.home);
   const [texts, setTexts] = useState<SettingsText[]>([]);
   const [showCalls, setShowCalls] = useState(false);
@@ -189,7 +187,7 @@ export function LayersMap(props: Props) {
   useEffect(() => followSelection(selected, inv, root, setRoot), [selected, inv, root]);
 
   const isVisible = (id: string) => visible === null || visible.has(id);
-  const bands = useMemo(() => assignBands(inv, root, tool, hookRows(texts)), [inv, root, tool, texts]);
+  const bands = useMemo(() => assignBands(inv, root, hookRows(texts)), [inv, root, texts]);
   const shown = filterBands(bands, isVisible);
   useEffect(() => revealSelection(selected, bands, openBands, toggleBand), [selected, bands]);
   const toolList = useMemo(() => [...toolByPath.values()], [toolByPath]);
@@ -222,14 +220,7 @@ export function LayersMap(props: Props) {
             {startFolders(inv).map(f => <option key={f.root} value={f.root}>{f.label}</option>)}
           </select>
         </label>
-        <div className="map-tools" role="radiogroup" aria-label="Tool">
-          {(['claude', 'cursor'] as ToolName[]).map(t => (
-            <button key={t} type="button" role="radio" aria-checked={tool === t} className={`btn btn-ghost btn-small ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)}>
-              {t === 'claude' ? 'Claude' : 'Cursor'}
-            </button>
-          ))}
-        </div>
-        <Meter inv={inv} root={root} tool={tool} />
+        <Meter inv={inv} root={root} />
       </div>
       <p className="layers-note">Subagents start fresh: each one gets the CLAUDE.md chain and its own prompt, nothing from your conversation.</p>
 

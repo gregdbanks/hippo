@@ -6,7 +6,7 @@ import { DAY_MS, USAGE_DAYS, firstRecorded, isUnused, matchSkills, orderSkills, 
 const home = '/h';
 
 function file(path: string, name: string): ConfigFile {
-  return { path, name, tool: 'claude', kind: 'skill', loading: 'agentDecides', loadingNote: '', description: '', lines: 10, bytes: 100, tokens: 30, modified: '', budgets: [], issues: [], linkTarget: null, mirroredFrom: null, addedBy: null, references: [], uses: [] };
+  return { path, name, kind: 'skill', loading: 'onDemand', loadingNote: '', description: '', lines: 10, bytes: 100, tokens: 30, modified: '', budgets: [], issues: [], linkTarget: null, addedBy: null, references: [], uses: [] };
 }
 
 function info(path: string, over: Partial<SkillInfo> = {}): SkillInfo {

@@ -83,8 +83,6 @@ write('.claude/plugins/installed_plugins.json', JSON.stringify({ version: 2, plu
 write('.claude/agents/pr-reviewer.md', '---\nname: pr-reviewer\ndescription: Reviews a Northwind pull request for correctness and test coverage. Use after the diff is ready.\ntools: Read, Grep, Glob, Bash\nskills:\n  - writing-prs\n---\n\nYou review pull requests for the Northwind team.\n\n1. Read the full diff.\n2. Check every route has an integration test.\n3. Report findings as a short list, worst first.\n');
 write('.claude/commands/standup.md', 'Write my standup for today from the commits of the last 24 hours: what shipped, what is in progress, what is blocked. Three short lines, no preamble.\n');
 
-write('.cursor/rules/ask-before-committing.mdc', '---\ndescription: Ask before any git commit\nalwaysApply: true\n---\n\nNever commit or push without asking first.\n');
-
 write('code/CLAUDE.md', `# Northwind code
 
 Every Northwind app lives in this folder.
@@ -127,7 +125,6 @@ write('code/storefront/.mcp.json', JSON.stringify({ mcpServers: { 'northwind-db'
 write('code/storefront/.claude/rules/forms.md', '---\ndescription: Form conventions\npaths:\n  - "src/forms/**/*.tsx"\n---\n\n- Every input has a label.\n- Show errors under the field, not in a toast.\n');
 write('code/storefront/.claude/rules/style.md', '# Code style\n\n- Few comments. Explain why, never what.\n- Prefer a clear name over a comment.\n');
 write('code/storefront/.claude/skills/checkout-flow/SKILL.md', '---\nname: checkout-flow\ndescription: Use when changing any checkout step. Covers the order of steps, what each one validates and the tests to run.\n---\n\n# Checkout flow\n\n1. Cart, address, payment, review, done. Never reorder.\n2. Run the checkout e2e suite with /browser-testing.\n');
-fs.mkdirSync(path.join(root, 'code/storefront/.cursor'), { recursive: true });
 fs.mkdirSync(path.join(root, 'code/storefront/.git/worktrees/storefront-pr12'), { recursive: true });
 write('code/storefront-pr12/.git', `gitdir: ${path.join(realRoot, 'code/storefront/.git/worktrees/storefront-pr12')}\n`);
 write('code/storefront-pr12/CLAUDE.md', storefront);
@@ -137,7 +134,6 @@ write(`.claude/projects/${slug('code/storefront-pr12')}/memory/MEMORY.md`, '# Me
 write(`.claude/projects/${slug('code/storefront-pr12')}/memory/project_pr12_scope.md`, '---\nname: PR 12 scope\ndescription: only the address step changes in this branch\nmetadata:\n  type: project\n---\n\nAddress step only.\n');
 
 write('code/api-gateway/CLAUDE.md', `# API gateway\n\nThe public Northwind API. Node 20, Express.\n\n## Commands\n\n\`\`\`bash\nnpm run dev   # http://localhost:7100\nnpm test\n\`\`\`\n\n## Rules\n\n- Every route needs an integration test.\n- Never log request bodies; they can contain card data.\n`);
-fs.mkdirSync(path.join(root, 'code/api-gateway/.cursor'), { recursive: true });
 write('code/api-gateway/.claude/skills/route-tests/SKILL.md', '---\nname: route-tests\ndescription: Use when adding or changing an API route. Covers the integration test every route needs and the fixtures to reuse.\n---\n\n# Route tests\n\n- One integration test per route, happy path and one failure.\n- Reuse the fixtures in test/fixtures.\n');
 const git = (args) => execFileSync('git', ['-c', 'user.name=Priya Natarajan', '-c', 'user.email=priya@northwind.example', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: path.join(root, 'code/api-gateway'), stdio: 'ignore' });
 git(['init', '-q']);
@@ -145,8 +141,6 @@ git(['add', '.']);
 git(['commit', '-q', '-m', 'Add route-tests skill']);
 
 write('code/mobile-app/AGENTS.md', '# Mobile app\n\nThe delivery driver app. React Native.\n\n- Test on a 390px wide screen.\n- Offline first: every write goes through the sync queue.\n');
-write('code/mobile-app/.cursor/rules/offline.mdc', '---\ndescription: Offline sync rules\nglobs: src/sync/**/*.ts\nalwaysApply: false\n---\n\n- Writes go through the sync queue, never straight to the API.\n');
-write('code/mobile-app/.cursor/rules/legacy-notes.md', '# Old notes\n\nThis file has the wrong extension, so Cursor ignores it.\n');
 
 const mem = `.claude/projects/${slug('code/storefront')}/memory`;
 write(`${mem}/MEMORY.md`, '# Memory\n\n- [Checkout totals](feedback_checkout_totals.md) - totals come from the API, never recalculated in the browser\n- [Staging login](reference_staging_login.md) - staging uses a separate test account\n- [Q3 redesign](project_q3_redesign.md) - redesign of product pages, waiting on final designs\n');

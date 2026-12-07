@@ -34,4 +34,4 @@ export function previewLines(text: string, limit = PREVIEW_LINES): Preview {
   return { text: lines.slice(0, limit).join('\n'), hidden: lines.length - limit };
 }
 
-export const isMarkdownPath = (path: string): boolean => /\.(md|mdc)$/i.test(path);
+export const isMarkdownPath = (path: string): boolean => /\.md$/i.test(path);

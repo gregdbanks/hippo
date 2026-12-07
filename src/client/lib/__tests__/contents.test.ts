@@ -55,7 +55,7 @@ describe('previewLines', () => {
 describe('isMarkdownPath', () => {
   it.each([
     ['/h/.claude/CLAUDE.md', true],
-    ['/h/.cursor/rules/style.mdc', true],
+    ['/h/notes/style.mdc', false],
     ['/h/notes/README.MD', true],
     ['/h/.claude/settings.json', false],
     ['/h/.claude/skills/x/scripts/run.sh', false],

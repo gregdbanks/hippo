@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Budget, ConfigFile } from '../types';
-import { countBytes, countLines, displayPath, findMatches, highlightSegments, levelOf, liveBudget, mapLink, mirrorNeedsRun, mirrorSourcePath, percentOf, skillName, usedBy, worstLevel } from '../format';
+import { countBytes, countLines, displayPath, findMatches, highlightSegments, levelOf, liveBudget, mapLink, percentOf, skillName, usedBy, worstLevel } from '../format';
 
 const budget = (over: Partial<Budget> = {}): Budget => ({
   label: 'Length', used: 0, limit: 200, unit: 'lines', level: 'ok', note: '', source: '', ...over,
 });
 
 const file = (over: Partial<ConfigFile> = {}): ConfigFile => ({
-  path: '/h/a', name: 'a', tool: 'claude', kind: 'rule', loading: 'always', loadingNote: '', description: '',
-  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, mirroredFrom: null, references: [], uses: [], addedBy: null, ...over,
+  path: '/h/a', name: 'a', kind: 'rule', loading: 'always', loadingNote: '', description: '',
+  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, references: [], uses: [], addedBy: null, ...over,
 });
 
 describe('countLines matches how the Rust side counts', () => {
@@ -53,7 +53,7 @@ describe('worstLevel', () => {
   });
 
   it('treats an issue as worth a look even within limits', () => {
-    expect(worstLevel(file({ issues: ['Cursor ignores .md rules'] }))).toBe('warn');
+    expect(worstLevel(file({ issues: ['Not valid JSON'] }))).toBe('warn');
     expect(worstLevel(file())).toBe('ok');
   });
 });
@@ -71,19 +71,7 @@ describe('display helpers', () => {
   });
 });
 
-describe('unity helpers', () => {
-  it('knows when a mirror run would change something', () => {
-    expect(mirrorNeedsRun([{ source: 'a', dest: 'b', state: 'current' }, { source: null, dest: 'c', state: 'handWritten' }])).toBe(false);
-    expect(mirrorNeedsRun([{ source: 'a', dest: 'b', state: 'outdated' }])).toBe(true);
-    expect(mirrorNeedsRun([{ source: null, dest: 'b', state: 'orphaned' }])).toBe(true);
-  });
-
-  it('finds the Claude rule a mirrored Cursor rule came from', () => {
-    const mirrored = file({ path: '/h/app/.cursor/rules/api/x.mdc', mirroredFrom: '.claude/rules/api/x.md' });
-    expect(mirrorSourcePath(mirrored)).toBe('/h/app/.claude/rules/api/x.md');
-    expect(mirrorSourcePath(file())).toBeNull();
-  });
-
+describe('reference helpers', () => {
   it('lists the files that reference a path', () => {
     const doc = '/h/app/docs/claude/api.md';
     const claude = file({ path: '/h/app/CLAUDE.md', references: [{ label: 'docs/claude/api.md', path: doc, kind: 'file' }] });

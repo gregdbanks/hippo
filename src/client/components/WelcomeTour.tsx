@@ -36,7 +36,7 @@ export function WelcomeTour() {
       <div className="welcome">
         <img src={hippoLogo} alt="" className="welcome-logo" />
         <h2>Welcome to Hippo</h2>
-        <p>Hippo keeps your Claude and Cursor config files in one place, checks them against their size limits, and keeps the two tools in sync.</p>
+        <p>Hippo keeps your Claude Code config files in one place and checks them against their size limits.</p>
         <p className="muted small">The name is short for hippocampus, the part of the brain that stores memories. Hippo is the one place for everything your coding tools remember between sessions.</p>
         <p className="muted small">Take the one-minute tour to see where everything is. You can rerun it any time from How it works.</p>
         <div className="row">

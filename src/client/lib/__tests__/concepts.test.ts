@@ -11,7 +11,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
   return {
     path,
     name: isSkill ? parts[parts.length - 2] : parts[parts.length - 1],
-    tool: 'claude',
     kind: isSkill ? 'skill' : 'instructions',
     loading: isSkill ? 'onDemand' : 'always',
     loadingNote: '',
@@ -23,7 +22,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     budgets: [],
     issues: [],
     linkTarget: null,
-    mirroredFrom: null,
     addedBy: null,
     references: [],
     uses: [],
@@ -32,7 +30,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
 }
 
 function project(root: string, files: ConfigFile[]): Project {
-  return { root, name: root.split('/').pop() ?? root, exists: true, memorySlug: null, files, claudeSession: { tokens: 0, items: [] }, cursorSession: { tokens: 0, items: [] }, agentsLink: 'noClaudeMd', mirror: [], usesCursor: false, worktreeOf: null };
+  return { root, name: root.split('/').pop() ?? root, exists: true, memorySlug: null, files, claudeSession: { tokens: 0, items: [] }, worktreeOf: null };
 }
 
 const globalMd = file(`${home}/.claude/CLAUDE.md`);
@@ -41,12 +39,11 @@ const rule = file(`${home}/.claude/rules/style.md`, { kind: 'rule' });
 const skill = file(`${home}/.claude/skills/wand/SKILL.md`);
 const pluginSkillA = file(`${home}/.claude/plugins/cache/shop-tools/storybook/1.0.0/skills/story/SKILL.md`);
 const pluginSkillB = file(`${home}/.claude/plugins/cache/shop-tools/storybook/1.0.0/skills/diff/SKILL.md`);
-const cursorSkill = file(`${home}/.cursor/skills/deploy/SKILL.md`, { tool: 'cursor' });
 const agent = file(`${home}/.claude/agents/reviewer.md`, { kind: 'agent', loading: 'onDemand' });
 const style = file(`${home}/.claude/output-styles/terse.md`, { kind: 'outputStyle', loading: 'config' });
 const shopMd = file(`${home}/code/shop/CLAUDE.md`);
 const shopLocal = file(`${home}/code/shop/CLAUDE.local.md`);
-const shopAgents = file(`${home}/code/shop/AGENTS.md`, { tool: 'shared', loading: 'skipped' });
+const shopAgents = file(`${home}/code/shop/AGENTS.md`, { loading: 'skipped' });
 const shopSettings = file(`${home}/code/shop/.claude/settings.local.json`, { kind: 'settings', loading: 'config' });
 const shopCommand = file(`${home}/code/shop/.claude/commands/standup.md`, { kind: 'command', loading: 'onDemand' });
 const shopMcp = file(`${home}/code/shop/.mcp.json`, { kind: 'mcp', loading: 'config' });
@@ -58,7 +55,6 @@ const inv: Inventory = {
   home,
   contextWindow: 200000,
   claudeGlobal: [globalMd, globalSettings, rule, skill, pluginSkillA, pluginSkillB, agent, style],
-  cursorGlobal: [cursorSkill],
   projects: [project(`${home}/code/shop`, [shopMd, shopLocal, shopAgents, shopSettings, shopCommand, shopMcp, shopIndex, shopMemory])],
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
   hasUserMcpConfig: true,
@@ -71,7 +67,7 @@ const hooks: HookRow[] = [
   { event: 'Stop', matcher: '', command: 'say done', from: shopSettings.path },
 ];
 
-const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], gitUser: null };
+const empty: Inventory = { home, contextWindow: 200000, claudeGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], gitUser: null };
 
 describe('CONCEPTS', () => {
   it('has one card per concept, each with the five facts', () => {
@@ -224,7 +220,7 @@ describe('onThisMac', () => {
     ] });
   });
 
-  it('counts Claude skills by /name, not Cursor skills', () => {
+  it('counts skills by /name', () => {
     expect(on('skills').count).toBe(3);
     expect(on('skills').examples.map(e => e.label)).toEqual(['/wand', '/story', '/diff']);
   });

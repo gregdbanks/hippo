@@ -7,8 +7,8 @@ import { renderMarkdown } from '../markdown';
 const known = new Set(['browser-testing', 'review']);
 
 const file = (path: string, over: Partial<ConfigFile> = {}): ConfigFile => ({
-  path, name: path.split('/').slice(-2)[0], tool: 'claude', kind: 'skill', loading: 'onDemand', loadingNote: '', description: '',
-  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, mirroredFrom: null, references: [], uses: [], addedBy: null, ...over,
+  path, name: path.split('/').slice(-2)[0], kind: 'skill', loading: 'onDemand', loadingNote: '', description: '',
+  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, references: [], uses: [], addedBy: null, ...over,
 });
 
 const info = (path: string, over: Partial<SkillInfo> = {}): SkillInfo => {

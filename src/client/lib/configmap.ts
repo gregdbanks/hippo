@@ -2,7 +2,7 @@ import type { ConfigFile, GitUser, InstalledPlugin, Inventory, Kind, MapOverride
 import { displayPath } from './format';
 
 export type IconName =
-  | 'home' | 'gear' | 'cursor' | 'briefcase' | 'code' | 'branch' | 'brain' | 'archive' | 'zap' | 'cloud' | 'puzzle'
+  | 'home' | 'gear' | 'briefcase' | 'code' | 'branch' | 'brain' | 'archive' | 'zap' | 'cloud' | 'puzzle'
   | 'list' | 'book' | 'folder' | 'file' | 'scroll' | 'bookmark' | 'sliders' | 'chevron' | 'link'
   | 'rocket' | 'flask' | 'palette' | 'blocks' | 'message' | 'cog' | 'box'
   | 'tree' | 'radial' | 'layers' | 'constellation'
@@ -53,18 +53,17 @@ export function categorize(name: string, description: string, overrides: MapOver
   return best.hits > 0 ? best.id : 'other';
 }
 
-export type SkillOrigin = 'personal' | 'synced' | 'plugin' | 'project' | 'cursor';
+export type SkillOrigin = 'personal' | 'synced' | 'plugin' | 'project';
 
 export function skillOrigin(home: string, path: string): { origin: SkillOrigin; plugin: string | null } {
   const rel = path.startsWith(`${home}/`) ? path.slice(home.length + 1).split('/') : [];
   if (rel[0] === '.claude' && rel[1] === 'plugins' && rel[2] === 'cache') return { origin: 'plugin', plugin: rel[4] ?? null };
   if (rel[0] === '.claude' && rel[1] === 'skills' && rel[2] === 'synced') return { origin: 'synced', plugin: null };
   if (rel[0] === '.claude' && rel[1] === 'skills') return { origin: 'personal', plugin: null };
-  if (rel[0] === '.cursor' && rel[1] === 'skills') return { origin: 'cursor', plugin: null };
   return { origin: 'project', plugin: null };
 }
 
-export const ORIGIN_LABEL: Record<SkillOrigin, string> = { personal: 'Mine', synced: 'synced', plugin: 'plugin', project: 'project', cursor: 'cursor' };
+export const ORIGIN_LABEL: Record<SkillOrigin, string> = { personal: 'Mine', synced: 'synced', plugin: 'plugin', project: 'project' };
 
 const titleCase = (id: string) => id.split(/[-_]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 
@@ -163,7 +162,7 @@ export interface SkillInfo {
   copyOf: string | null;
 }
 
-const everyFile = (inv: Inventory): ConfigFile[] => [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files), ...inv.profiles.flatMap(p => p.files)];
+const everyFile = (inv: Inventory): ConfigFile[] => [...inv.claudeGlobal, ...inv.projects.flatMap(p => p.files), ...inv.profiles.flatMap(p => p.files)];
 
 function copyTargets(inv: Inventory): Map<string, string> {
   const copies = new Map<string, string>();
@@ -285,9 +284,8 @@ function placement(inv: Inventory, f: ConfigFile): { folders: FolderSpec[]; leaf
 }
 
 const FOLDER_BLURB: Record<string, string> = {
-  home: 'Your home folder. Everything Claude and Cursor read lives below it.',
+  home: 'Your home folder. Everything Claude reads lives below it.',
   gear: 'Claude Code config: instructions, settings, rules and skills. The one in your home folder applies everywhere.',
-  cursor: 'Cursor config: rules and skills.',
   brain: 'Saved memories. The index loads every session, the rest on demand.',
   archive: 'Per-project session data and memory, one folder per project path.',
   zap: 'Skills: one folder per skill, each with a SKILL.md.',
@@ -319,7 +317,6 @@ function folderIcon(ctx: IconContext): IconName {
   if (ctx.depth === 0) return 'home';
   if (ctx.name.startsWith('memory for ')) return 'brain';
   if (ctx.name === '.claude' || ctx.name.startsWith('.claude-')) return 'gear';
-  if (ctx.name === '.cursor') return 'cursor';
   if (ctx.parent === '.claude' && ctx.name === 'projects') return 'archive';
   if (ctx.name === 'skills') return 'zap';
   if (ctx.name === 'synced') return 'cloud';

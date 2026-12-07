@@ -38,7 +38,7 @@ export default function SearchPage() {
   return (
     <>
       <h1>Search</h1>
-      <p className="page-subtitle">Find text across every Claude and Cursor config file, skill, rule and memory.</p>
+      <p className="page-subtitle">Find text across every Claude Code config file, skill, rule and memory.</p>
       <input className="search-input" autoFocus placeholder="Search, e.g. browser-testing" value={query} onChange={e => setQuery(e.target.value)} />
       {error && <p className="text-over small">{error}</p>}
       {hits && <p className="muted small">{hits.length === 0 ? 'No matches.' : `${hits.length} matching line${hits.length === 1 ? '' : 's'} in ${files.length} file${files.length === 1 ? '' : 's'}${hits.length >= 300 ? ' (showing the first 300)' : ''}.`}</p>}

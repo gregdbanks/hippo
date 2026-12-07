@@ -34,9 +34,7 @@ pub struct FileDeleteResult {
 #[serde(rename_all = "camelCase")]
 pub enum NewFileKind {
     ClaudeRule,
-    CursorRule,
     ClaudeSkill,
-    CursorSkill,
 }
 
 fn modified_of(path: &Path) -> String {
@@ -47,7 +45,7 @@ fn modified_of(path: &Path) -> String {
 }
 
 pub fn read_config(home: &Path, path: &Path) -> Result<FileReadResult, String> {
-    let target = resolve(home, path).ok_or("Hippo only opens Claude and Cursor config files inside your home folder.")?;
+    let target = resolve(home, path).ok_or("Hippo only opens Claude config files inside your home folder.")?;
     let content = fs::read_to_string(&target).map_err(|e| format!("Cannot read file: {}", e))?;
     Ok(FileReadResult {
         tokens: estimate_tokens(&content),
@@ -58,13 +56,13 @@ pub fn read_config(home: &Path, path: &Path) -> Result<FileReadResult, String> {
 }
 
 pub fn write_config(home: &Path, path: &Path, content: &str, expected_modified: Option<&str>) -> Result<FileWriteResult, String> {
-    let target = resolve(home, path).ok_or("Hippo only saves Claude and Cursor config files inside your home folder.")?;
+    let target = resolve(home, path).ok_or("Hippo only saves Claude config files inside your home folder.")?;
     if let Some(expected) = expected_modified {
         if !target.exists() || modified_of(&target) != expected {
             return Err(format!("{}: This file changed on disk since you opened it. Reload to see the latest, then make your edit again.", CONFLICT));
         }
     }
-    if matches!(classify(home, path).map(|(_, k)| k), Some(Kind::Settings) | Some(Kind::Mcp)) {
+    if matches!(classify(home, path), Some(Kind::Settings) | Some(Kind::Mcp)) {
         serde_json::from_str::<serde_json::Value>(content).map_err(|e| format!("Not valid JSON ({}). Nothing was saved.", e))?;
     }
     atomic_write(&target, content)?;
@@ -95,7 +93,7 @@ fn history_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 pub fn delete_config(home: &Path, path: &Path) -> Result<(), String> {
-    if classify(home, path).map(|(_, k)| k) != Some(Kind::Memory) || resolve(home, path).is_none() {
+    if classify(home, path) != Some(Kind::Memory) || resolve(home, path).is_none() {
         return Err("Only memory files can be deleted.".to_string());
     }
     fs::remove_file(path).map_err(|e| format!("Cannot delete file: {}", e))?;
@@ -126,8 +124,7 @@ fn template(kind: NewFileKind, name: &str) -> String {
     let title = title_of(name);
     match kind {
         NewFileKind::ClaudeRule => format!("# {}\n\n- \n", title),
-        NewFileKind::CursorRule => format!("---\ndescription: \nglobs: \nalwaysApply: false\n---\n\n# {}\n\n- \n", title),
-        NewFileKind::ClaudeSkill | NewFileKind::CursorSkill => format!("---\nname: {}\ndescription: \n---\n\n# {}\n\n", name, title),
+        NewFileKind::ClaudeSkill => format!("---\nname: {}\ndescription: \n---\n\n# {}\n\n", name, title),
     }
 }
 
@@ -143,15 +140,13 @@ pub fn create_config(home: &Path, root: &Path, kind: NewFileKind, name: &str) ->
 
     let path = match kind {
         NewFileKind::ClaudeRule => real_root.join(".claude/rules").join(format!("{}.md", name)),
-        NewFileKind::CursorRule => real_root.join(".cursor/rules").join(format!("{}.mdc", name)),
         NewFileKind::ClaudeSkill => real_root.join(".claude/skills").join(name).join("SKILL.md"),
-        NewFileKind::CursorSkill => real_root.join(".cursor/skills").join(name).join("SKILL.md"),
     };
     if path.exists() {
         return Err(format!("{} already exists.", path.display()));
     }
     if classify(&real_home, &path).is_none() {
-        return Err("That location isn't a Claude or Cursor config folder.".to_string());
+        return Err("That location isn't a Claude config folder.".to_string());
     }
     let parent = path.parent().ok_or("Invalid location")?;
     fs::create_dir_all(parent).map_err(|e| format!("Cannot create folder: {}", e))?;
@@ -291,14 +286,9 @@ mod tests {
 
         let claude_rule = create_config(&h.root, &app, NewFileKind::ClaudeRule, "api-style").unwrap();
         assert_eq!(claude_rule, app.join(".claude/rules/api-style.md"));
-        let cursor_rule = create_config(&h.root, &app, NewFileKind::CursorRule, "api-style").unwrap();
-        assert_eq!(cursor_rule, app.join(".cursor/rules/api-style.mdc"));
-        assert!(fs::read_to_string(&cursor_rule).unwrap().contains("alwaysApply: false"));
         let skill = create_config(&h.root, &h.root, NewFileKind::ClaudeSkill, "triage").unwrap();
         assert_eq!(skill, h.root.join(".claude/skills/triage/SKILL.md"));
         assert!(fs::read_to_string(&skill).unwrap().contains("name: triage"));
-        let cursor_skill = create_config(&h.root, &app, NewFileKind::CursorSkill, "triage").unwrap();
-        assert_eq!(cursor_skill, app.join(".cursor/skills/triage/SKILL.md"));
     }
 
     #[test]
@@ -330,8 +320,8 @@ mod tests {
     fn new_files_are_classified_as_config() {
         let h = home();
         fs::create_dir_all(h.root.join("app")).unwrap();
-        let p = create_config(&h.root, &h.root.join("app"), NewFileKind::CursorRule, "x").unwrap();
-        assert_eq!(classify(&h.root, &p).map(|(_, k)| k), Some(Kind::Rule));
+        let p = create_config(&h.root, &h.root.join("app"), NewFileKind::ClaudeRule, "x").unwrap();
+        assert_eq!(classify(&h.root, &p), Some(Kind::Rule));
     }
 
     #[test]

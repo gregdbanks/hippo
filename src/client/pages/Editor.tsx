@@ -14,7 +14,7 @@ import { skillRefsOf } from '../lib/skillrefs';
 import { parseSettings } from '../lib/settings';
 import { Link } from 'react-router-dom';
 import type { FileData } from '../lib/types';
-import { KIND_LABEL, LOADING_LABEL, TOOL_LABEL, displayPath, editorLink, findMatches, formatTokens, liveBudget, mapLink, mirrorSourcePath } from '../lib/format';
+import { KIND_LABEL, LOADING_LABEL, displayPath, editorLink, findMatches, formatTokens, liveBudget, mapLink } from '../lib/format';
 
 const CONFLICT = 'CONFLICT';
 const draftKey = (path: string) => `hippo-draft:${path}`;
@@ -208,26 +208,19 @@ export default function Editor() {
 
       {info && (
         <div className="file-facts">
-          <span className={`badge badge-tool-${info.tool}`}>{TOOL_LABEL[info.tool]}</span>
           <span className="badge badge-type">{KIND_LABEL[info.kind]}</span>
           <span className={`badge badge-load-${info.loading}`}>{LOADING_LABEL[info.loading]}</span>
           <span className="muted small">{info.loadingNote}</span>
         </div>
       )}
       {info?.issues.map(i => <p key={i} className="issue">{i}</p>)}
-      {info && mirrorSourcePath(info) && (
-        <div className="banner banner-warn">
-          This Cursor rule is mirrored from a Claude rule. Edit the Claude rule, then mirror again from the Cursor page, or your change here gets overwritten.
-          <div className="banner-actions"><Link className="btn btn-ghost btn-small" to={editorLink(mirrorSourcePath(info) as string)}>Open the Claude rule</Link></div>
-        </div>
-      )}
       {info?.linkTarget && (
         <div className="banner">This file is a link to {info.linkTarget}. Saving here changes {info.linkTarget}.</div>
       )}
 
       {conflict && (
         <div className="banner banner-warn">
-          This file changed on disk since you opened it, maybe from Claude or Cursor. Saving now would overwrite that.
+          This file changed on disk since you opened it, maybe from Claude. Saving now would overwrite that.
           <div className="banner-actions">
             <button className="btn btn-ghost btn-small" onClick={discard}>Load the disk version (drops your edits)</button>
             <button className="btn btn-ghost btn-small" onClick={() => navigator.clipboard?.writeText(content)}>Copy my edits</button>

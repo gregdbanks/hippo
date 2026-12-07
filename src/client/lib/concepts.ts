@@ -153,11 +153,11 @@ export const CONCEPTS: Concept[] = [
     id: 'agentsMd',
     title: 'AGENTS.md',
     icon: 'scroll',
-    what: 'The cross-tool instructions file that Cursor and other agents read. Claude Code reads it only when no CLAUDE.md applies.',
+    what: 'The portable instructions file that Claude Code and other agents read. Claude Code reads it when no CLAUDE.md applies.',
     where: ['<project>/AGENTS.md'],
     when: 'At launch, only if there is no CLAUDE.md for that folder.',
     who: 'you',
-    whoNote: 'You write it. Hippo can make it a link to CLAUDE.md so both tools read one file.',
+    whoNote: 'You write it. Import it from CLAUDE.md with @AGENTS.md to load both.',
     layer: 'instructions',
     primary: 'claudeMd',
     secondaryLabel: 'Fallback when there is no CLAUDE.md',
@@ -430,9 +430,11 @@ export const LANGCHAIN_COURSE: CourseLink = {
 
 export const mapLink = (id: string): string => `/map?select=${encodeURIComponent(id)}`;
 
-const everyFile = (inv: Inventory): ConfigFile[] => [...inv.claudeGlobal, ...inv.cursorGlobal, ...inv.projects.flatMap(p => p.files)];
+const everyFile = (inv: Inventory): ConfigFile[] => [...inv.claudeGlobal, ...inv.projects.flatMap(p => p.files)];
 
-const claudeFiles = (inv: Inventory): ConfigFile[] => everyFile(inv).filter(f => f.tool === 'claude');
+const isAgentsMd = (f: ConfigFile) => f.name === 'AGENTS.md';
+
+const claudeFiles = (inv: Inventory): ConfigFile[] => everyFile(inv).filter(f => !isAgentsMd(f));
 
 export function hookSettingsPaths(inv: Inventory): string[] {
   return claudeFiles(inv).filter(f => f.kind === 'settings').map(f => f.path);
@@ -453,7 +455,7 @@ export function onThisMac(inv: Inventory, hooks: HookRow[], id: ConceptId): OnTh
     case 'claudeMd':
       return fromFiles(inv, ofKind('instructions'));
     case 'agentsMd':
-      return fromFiles(inv, everyFile(inv).filter(f => f.tool === 'shared' && f.kind === 'instructions'));
+      return fromFiles(inv, everyFile(inv).filter(isAgentsMd));
     case 'rules':
       return fromFiles(inv, ofKind('rule'));
     case 'settings':

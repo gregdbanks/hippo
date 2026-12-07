@@ -5,13 +5,11 @@ pub const MEMORY_INDEX_LINES: usize = 200;
 pub const MEMORY_INDEX_BYTES: usize = 25_000;
 pub const SKILL_LINES: usize = 500;
 pub const SKILL_LISTING_CHARS: usize = 1_536;
-pub const CURSOR_RULE_LINES: usize = CLAUDE_MD_LINES;
 pub const CONTEXT_WINDOW_TOKENS: usize = 200_000;
 const WARN_AT_PCT: usize = 80;
 
 const CLAUDE_MEMORY_DOCS: &str = "https://code.claude.com/docs/en/memory";
 const CLAUDE_SKILLS_DOCS: &str = "https://code.claude.com/docs/en/skills";
-const CURSOR_RULES_DOCS: &str = "https://cursor.com/docs/context/rules";
 
 #[derive(Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
@@ -121,17 +119,6 @@ pub fn skill_listing(chars: usize) -> Budget {
     )
 }
 
-pub fn cursor_rule(lines: usize) -> Budget {
-    budget(
-        "Length",
-        lines,
-        CURSOR_RULE_LINES,
-        "lines",
-        "Held to the same 200-line target as CLAUDE.md so Cursor and Claude work the same way. Cursor's own docs allow up to 500.",
-        CURSOR_RULES_DOCS,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,8 +147,5 @@ mod tests {
         assert_eq!(memory_index_bytes(26_000).level, Level::Over);
         assert_eq!(skill_lines(450).level, Level::Warn);
         assert_eq!(skill_listing(1_600).level, Level::Over);
-        assert_eq!(cursor_rule(43).level, Level::Ok);
-        assert_eq!(cursor_rule(250).limit, 200);
-        assert_eq!(cursor_rule(250).level, Level::Over);
     }
 }

@@ -2,20 +2,18 @@
 
 # Hippo
 
-A small macOS app that finds every Claude Code and Cursor config file under your home folder, so you can read, edit and add them in one place, and see when they're getting too big to be useful.
+A small macOS app that finds every Claude Code config file under your home folder, so you can read, edit and add them in one place, and see when they're getting too big to be useful.
 
-The name is short for hippocampus, the part of the brain that stores memories. Claude and Cursor start every session with no memory of the last one, except what their config files tell them. Hippo is the one place to see and fix all of it.
+The name is short for hippocampus, the part of the brain that stores memories. Claude starts every session with no memory of the last one, except what its config files tell it. Hippo is the one place to see and fix all of it.
 
 - **Claude:** `CLAUDE.md` files, `.claude/rules`, skills, `settings.json`, and Claude's saved memory.
-- **Cursor:** `.cursor/rules` (`.mdc`), skills, and `.cursorrules`.
-- **Both:** `AGENTS.md`.
-- **Size gauges** use the limits from each tool's own docs, for example: `CLAUDE.md` under 200 lines, only the first 200 lines of `MEMORY.md` load, Cursor rules held to the same 200 lines.
+- **Portable instructions:** `AGENTS.md`, read by Claude Code and other agents.
+- **Size gauges** use the limits from Claude's own docs, for example: `CLAUDE.md` under 200 lines, only the first 200 lines of `MEMORY.md` load.
 - **Every-session total** per project: roughly how many tokens Claude reads before you type anything.
 - **Map** of every config file and skill in four views: Tree (folders, skills by category, detail panel), Radial (wheels with call arcs), Layers (what loads always, per project, on demand, on events or never, for the folder you start in) and Constellation (a graph of what points to what, with orphans highlighted).
 - **Source labels** say who added each skill or rule, from git or a label you set. **Uses tools** lists the scripts and data files a skill runs, and flags any that are missing.
 - **Concepts page** with one card per file type (CLAUDE.md, rules, skills, subagents, commands, hooks, memory, output styles, plugins, MCP servers, workflows): what it is, where it lives, when it loads, who decides, and what you have.
-- **Cursor follows Claude:** one click links a project's `AGENTS.md` to its `CLAUDE.md`, and mirrors `.claude/rules` into `.cursor/rules` (`.mdc`). Mirrored files are marked, so Hippo never touches Cursor rules you wrote yourself.
-- **Alerts:** a macOS notification when a file crosses a limit or a project falls out of sync with Cursor, plus at most one daily summary while something needs attention. The menu bar icon shows the count.
+- **Alerts:** a macOS notification when a file crosses a limit, plus at most one daily summary while something needs attention. The menu bar icon shows the count.
 - **Reference docs** in any `docs/claude/` folder show up and can be edited, so big CLAUDE.md files can point to them instead of holding everything.
 
 Everything stays on your machine. Hippo makes no network requests.
@@ -28,7 +26,7 @@ The screenshots below use a made-up company, Northwind, so they show nothing rea
 
 ![Overview with a CLAUDE.md over its limit](src/client/tours/img/getting-around-1.jpg)
 
-**See what loads before you type.** Pick the folder you start a session in. Hippo shows every file Claude (or Cursor) reads, from your global folder down to the project, and roughly how many tokens that costs.
+**See what loads before you type.** Pick the folder you start a session in. Hippo shows every file Claude reads, from your global folder down to the project, and roughly how many tokens that costs.
 
 ![Map tree, showing what loads for one project](src/client/tours/img/what-loads-4.jpg)
 
@@ -43,10 +41,6 @@ The screenshots below use a made-up company, Northwind, so they show nothing rea
 **Trim a file that's too long.** Find the section that only matters for some files, move it into a rule with `paths:`, and the gauge goes green.
 
 ![Find in a file, with the match highlighted](src/client/tours/img/trim-a-file-3.jpg)
-
-**Keep Cursor in step with Claude.** One click links `AGENTS.md` to `CLAUDE.md` and mirrors `.claude/rules` into `.cursor/rules`.
-
-![Cursor page after mirroring rules](src/client/tours/img/claude-and-cursor-3.jpg)
 
 **Undo a bad edit.** Every save keeps the version before it. Load one, read it, and save to restore it.
 
@@ -84,7 +78,7 @@ The first launch can take a few seconds. If some of your projects live in Deskto
 
 ## What it can change
 
-Hippo only saves Claude and Cursor config files inside your home folder. It warns before overwriting a file that changed on disk since you opened it, and it won't save a settings file that isn't valid JSON. New rules and skills are created from a template and never overwrite an existing file.
+Hippo only saves Claude config files inside your home folder. It warns before overwriting a file that changed on disk since you opened it, and it won't save a settings file that isn't valid JSON. New rules and skills are created from a template and never overwrite an existing file.
 
 ## Development
 

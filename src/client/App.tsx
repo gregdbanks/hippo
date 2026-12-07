@@ -34,13 +34,12 @@ export default function App() {
           <img src={hippoLogo} alt="" className="sidebar-logo" />
           <h2>Hippo</h2>
         </div>
-        <p className="subtitle">Claude and Cursor config</p>
+        <p className="subtitle">Claude Code config</p>
         <nav>
           <NavLink to="/" end className={navClass}>
             Overview {flagged > 0 && <span className="nav-count">{flagged}</span>}
           </NavLink>
           <NavLink to="/claude" className={navClass}>Claude</NavLink>
-          <NavLink to="/cursor" className={navClass}>Cursor</NavLink>
           <NavLink to="/map" className={navClass}>Map</NavLink>
           <NavLink to="/chain" className={navClass}>Claude Chain</NavLink>
           <NavLink to="/search" className={navClass}>Search</NavLink>
@@ -55,8 +54,7 @@ export default function App() {
       <main className="main-content">
         <Routes>
           <Route path="/" element={<Overview />} />
-          <Route path="/claude" element={<ToolView key="claude" tool="claude" />} />
-          <Route path="/cursor" element={<ToolView key="cursor" tool="cursor" />} />
+          <Route path="/claude" element={<ToolView />} />
           <Route path="/skills" element={<Navigate to="/map?select=skills" replace />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/map" element={<MapPage />} />

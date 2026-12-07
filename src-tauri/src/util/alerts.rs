@@ -37,7 +37,7 @@ fn short(home: &str, path: &str) -> String {
 
 pub fn current_alerts(inv: &Inventory) -> Vec<AlertItem> {
     let mut items: Vec<AlertItem> = Vec::new();
-    let files = inv.claude_global.iter().chain(inv.cursor_global.iter()).chain(inv.projects.iter().flat_map(|p| p.files.iter()));
+    let files = inv.claude_global.iter().chain(inv.projects.iter().flat_map(|p| p.files.iter()));
     for f in files {
         if f.link_target.is_some() || items.iter().any(|i| i.key == f.path) {
             continue;
@@ -56,28 +56,6 @@ pub fn current_alerts(inv: &Inventory) -> Vec<AlertItem> {
             None => (format!("{} needs a look", f.name), format!("{}: {}", shown, f.issues[0])),
         };
         items.push(AlertItem { key: f.path.clone(), level, title, body });
-    }
-    for p in inv.projects.iter().filter(|p| p.exists && p.uses_cursor) {
-        use crate::util::inventory::AgentsLink;
-        use crate::util::unity::MirrorState;
-        let unshared = p.agents_link == AgentsLink::Unshared;
-        let stale_rules = p.mirror.iter().filter(|m| matches!(m.state, MirrorState::Missing | MirrorState::Outdated | MirrorState::Orphaned)).count();
-        if !unshared && stale_rules == 0 {
-            continue;
-        }
-        let mut reasons = Vec::new();
-        if unshared {
-            reasons.push("Cursor can't see its CLAUDE.md".to_string());
-        }
-        if stale_rules > 0 {
-            reasons.push(format!("{} Claude rule{} not mirrored", stale_rules, if stale_rules == 1 { "" } else { "s" }));
-        }
-        items.push(AlertItem {
-            key: format!("sync:{}", p.root),
-            level: Level::Warn,
-            title: format!("{} is out of sync with Cursor", p.name),
-            body: format!("{}. Open Hippo's Cursor page to fix it.", reasons.join(", ")),
-        });
     }
     items
 }
@@ -214,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn current_alerts_cover_file_limits_issues_and_cursor_sync() {
+    fn current_alerts_cover_file_limits_and_issues() {
         let tmp = tempfile::tempdir().unwrap();
         let home: PathBuf = tmp.path().canonicalize().unwrap();
         let write = |rel: &str, text: &str| {
@@ -223,11 +201,10 @@ mod tests {
             fs::write(p, text).unwrap();
         };
         write("big/CLAUDE.md", &"x\n".repeat(250));
-        fs::create_dir_all(home.join("big/.cursor")).unwrap();
-        write("claude-only/CLAUDE.md", "# no cursor here\n");
         write("fine/CLAUDE.md", "# ok\n");
         std::os::unix::fs::symlink("CLAUDE.md", home.join("fine/AGENTS.md")).unwrap();
-        write("wrong-ext/.cursor/rules/plain.md", "# ignored\n");
+        write("broken/.claude/settings.json", "{ not json\n");
+        write("cursor/.cursor/rules/plain.md", &"x\n".repeat(250));
 
         write("linked-big/CLAUDE.md", &"x\n".repeat(190));
         std::os::unix::fs::symlink("CLAUDE.md", home.join("linked-big/AGENTS.md")).unwrap();
@@ -236,10 +213,9 @@ mod tests {
         let find = |k: &str| items.iter().find(|i| i.key.ends_with(k));
         assert_eq!(find("big/CLAUDE.md").unwrap().level, Level::Over);
         assert!(find("big/CLAUDE.md").unwrap().body.contains("250 / 200 lines"));
-        assert_eq!(find("plain.md").unwrap().level, Level::Warn);
+        assert_eq!(find("broken/.claude/settings.json").unwrap().level, Level::Warn);
         assert!(find("fine/CLAUDE.md").is_none());
-        assert!(items.iter().any(|i| i.key == format!("sync:{}", home.join("big").display())));
-        assert!(!items.iter().any(|i| i.key == format!("sync:{}", home.join("fine").display())));
-        assert!(!items.iter().any(|i| i.key == format!("sync:{}", home.join("claude-only").display())));
+        assert!(find("plain.md").is_none());
+        assert!(items.iter().all(|i| !i.key.starts_with("sync:")));
     }
 }

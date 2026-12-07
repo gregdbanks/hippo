@@ -41,7 +41,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
   return {
     path,
     name: isSkill ? parts[parts.length - 2] : parts[parts.length - 1],
-    tool: 'claude',
     kind: isSkill ? 'skill' : 'instructions',
     loading: isSkill ? 'onDemand' : 'always',
     loadingNote: '',
@@ -53,7 +52,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     budgets: [],
     issues: [],
     linkTarget: null,
-    mirroredFrom: null,
     addedBy: null,
     references: [],
     uses: [],
@@ -69,17 +67,13 @@ function project(root: string, files: ConfigFile[], over: Partial<Project> = {})
     memorySlug: null,
     files,
     claudeSession: { tokens: 0, items: [] },
-    cursorSession: { tokens: 0, items: [] },
-    agentsLink: 'noClaudeMd',
-    mirror: [],
-    usesCursor: false,
     worktreeOf: null,
     ...over,
   };
 }
 
 function inventory(over: Partial<Inventory> = {}): Inventory {
-  return { home, contextWindow: 200000, claudeGlobal: [], cursorGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], gitUser: null, ...over };
+  return { home, contextWindow: 200000, claudeGlobal: [], projects: [], profiles: [], hasUserMcpConfig: false, plugins: [], gitUser: null, ...over };
 }
 
 const skillRef = (path: string) => ({ label: path.split('/').slice(-2)[0], path, kind: 'skill' as const });
@@ -118,12 +112,11 @@ describe('categorize', () => {
 });
 
 describe('skillOrigin', () => {
-  it('tells personal, synced, plugin, project and cursor skills apart', () => {
+  it('tells personal, synced, plugin and project skills apart', () => {
     expect(skillOrigin(home, `${home}/.claude/skills/wand/SKILL.md`)).toEqual({ origin: 'personal', plugin: null });
     expect(skillOrigin(home, `${home}/.claude/skills/synced/abc_def/wand/SKILL.md`)).toEqual({ origin: 'synced', plugin: null });
     expect(skillOrigin(home, `${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`)).toEqual({ origin: 'plugin', plugin: 'paint' });
     expect(skillOrigin(home, `${home}/code/shop/.claude/skills/wand/SKILL.md`)).toEqual({ origin: 'project', plugin: null });
-    expect(skillOrigin(home, `${home}/.cursor/skills/wand/SKILL.md`)).toEqual({ origin: 'cursor', plugin: null });
   });
 });
 
@@ -182,7 +175,6 @@ describe('buildTree', () => {
       file(`${home}/.claude/skills/synced/abc_def/morning/SKILL.md`),
       file(`${home}/.claude/plugins/cache/official/paint/2.0.0/skills/brush/SKILL.md`),
     ],
-    cursorGlobal: [file(`${home}/.cursor/rules/ask.mdc`, { tool: 'cursor', kind: 'rule' })],
     projects: [
       project(`${home}/code/shop`, [file(`${home}/code/shop/CLAUDE.md`), file(memory, { kind: 'memoryIndex' })], { memorySlug: '-Users-a-code-shop' }),
       project(`${home}/code/api`, [file(`${home}/code/api/CLAUDE.md`)]),
@@ -200,7 +192,7 @@ describe('buildTree', () => {
   it('starts at home with dot folders first, then projects', () => {
     expect(root.name).toBe('~');
     expect(root.icon).toBe('home');
-    expect(names(root.children)).toEqual(['.claude', '.cursor', 'code']);
+    expect(names(root.children)).toEqual(['.claude', 'code']);
   });
 
   it('shows skills as leaves named after their folder, with synced and plugin skills grouped', () => {
@@ -232,7 +224,7 @@ describe('buildTree', () => {
   it('counts files by kind and by always loading, skipping worktree copies', () => {
     expect(root.counts.skill).toBe(3);
     expect(root.counts.instructions).toBe(3);
-    expect(root.alwaysLoaded).toBe(5);
+    expect(root.alwaysLoaded).toBe(4);
     expect(folder(root, 'code').counts.instructions).toBe(2);
     expect(folder(root, 'code').fileCount).toBe(3);
   });

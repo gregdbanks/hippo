@@ -3,14 +3,6 @@ use std::path::{Component, Path, PathBuf};
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub enum Tool {
-    Claude,
-    Cursor,
-    Shared,
-}
-
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub enum Kind {
     Instructions,
     Rule,
@@ -30,7 +22,7 @@ pub fn is_profile_dir(name: &str) -> bool {
     name.strip_prefix(".claude-").map(|rest| !rest.is_empty()).unwrap_or(false)
 }
 
-pub fn classify(home: &Path, path: &Path) -> Option<(Tool, Kind)> {
+pub fn classify(home: &Path, path: &Path) -> Option<Kind> {
     if !path.is_absolute() || path.components().any(|c| !matches!(c, Component::Normal(_) | Component::RootDir)) {
         return None;
     }
@@ -46,41 +38,31 @@ pub fn classify(home: &Path, path: &Path) -> Option<(Tool, Kind)> {
     let name = *parts.last()?;
 
     if n == 5 && parts[0] == ".claude" && parts[1] == "projects" && parts[3] == "memory" && name.ends_with(".md") {
-        return Some((Tool::Claude, if name == "MEMORY.md" { Kind::MemoryIndex } else { Kind::Memory }));
+        return Some(if name == "MEMORY.md" { Kind::MemoryIndex } else { Kind::Memory });
     }
 
     if let Some(i) = parts.iter().rposition(|p| *p == ".claude") {
         match parts.get(i + 1).copied() {
-            Some("settings.json") | Some("settings.local.json") if n == i + 2 => return Some((Tool::Claude, Kind::Settings)),
-            Some("rules") if n > i + 2 && name.ends_with(".md") => return Some((Tool::Claude, Kind::Rule)),
-            Some("skills") if n == i + 4 && name == "SKILL.md" => return Some((Tool::Claude, Kind::Skill)),
-            Some("skills") if n == i + 6 && parts[i + 2] == "synced" && name == "SKILL.md" => return Some((Tool::Claude, Kind::Skill)),
+            Some("settings.json") | Some("settings.local.json") if n == i + 2 => return Some(Kind::Settings),
+            Some("rules") if n > i + 2 && name.ends_with(".md") => return Some(Kind::Rule),
+            Some("skills") if n == i + 4 && name == "SKILL.md" => return Some(Kind::Skill),
+            Some("skills") if n == i + 6 && parts[i + 2] == "synced" && name == "SKILL.md" => return Some(Kind::Skill),
             Some("plugins") if n == i + 9 && parts[i + 2] == "cache" && parts[i + 6] == "skills" && name == "SKILL.md" => {
-                return Some((Tool::Claude, Kind::Skill))
+                return Some(Kind::Skill)
             }
-            Some("agents") if n == i + 3 && name.ends_with(".md") => return Some((Tool::Claude, Kind::Agent)),
-            Some("commands") if n > i + 2 && name.ends_with(".md") => return Some((Tool::Claude, Kind::Command)),
-            Some("output-styles") if n == i + 3 && name.ends_with(".md") => return Some((Tool::Claude, Kind::OutputStyle)),
-            Some("workflows") if n == i + 3 && name.ends_with(".js") => return Some((Tool::Claude, Kind::Workflow)),
+            Some("agents") if n == i + 3 && name.ends_with(".md") => return Some(Kind::Agent),
+            Some("commands") if n > i + 2 && name.ends_with(".md") => return Some(Kind::Command),
+            Some("output-styles") if n == i + 3 && name.ends_with(".md") => return Some(Kind::OutputStyle),
+            Some("workflows") if n == i + 3 && name.ends_with(".js") => return Some(Kind::Workflow),
             Some(".mcp.json") => return None,
             _ => {}
         }
     }
 
-    if let Some(i) = parts.iter().rposition(|p| *p == ".cursor") {
-        match parts.get(i + 1).copied() {
-            Some("rules") if n > i + 2 && (name.ends_with(".mdc") || name.ends_with(".md")) => return Some((Tool::Cursor, Kind::Rule)),
-            Some("skills") if n == i + 4 && name == "SKILL.md" => return Some((Tool::Cursor, Kind::Skill)),
-            _ => {}
-        }
-    }
-
     match name {
-        "CLAUDE.md" | "CLAUDE.local.md" => Some((Tool::Claude, Kind::Instructions)),
-        "AGENTS.md" => Some((Tool::Shared, Kind::Instructions)),
-        ".cursorrules" => Some((Tool::Cursor, Kind::Instructions)),
-        ".mcp.json" => Some((Tool::Claude, Kind::Mcp)),
-        _ if name.ends_with(".md") && parts.windows(2).any(|w| w == ["docs", "claude"]) => Some((Tool::Claude, Kind::Reference)),
+        "CLAUDE.md" | "CLAUDE.local.md" | "AGENTS.md" => Some(Kind::Instructions),
+        ".mcp.json" => Some(Kind::Mcp),
+        _ if name.ends_with(".md") && parts.windows(2).any(|w| w == ["docs", "claude"]) => Some(Kind::Reference),
         _ => None,
     }
 }
@@ -121,34 +103,33 @@ mod tests {
         PathBuf::from("/Users/someone")
     }
 
-    fn class(p: &str) -> Option<(Tool, Kind)> {
+    fn class(p: &str) -> Option<Kind> {
         classify(&home(), Path::new(p))
     }
 
     #[test]
     fn instructions_files_anywhere_in_home() {
-        assert_eq!(class("/Users/someone/.claude/CLAUDE.md"), Some((Tool::Claude, Kind::Instructions)));
-        assert_eq!(class("/Users/someone/code/app/CLAUDE.md"), Some((Tool::Claude, Kind::Instructions)));
-        assert_eq!(class("/Users/someone/code/app/CLAUDE.local.md"), Some((Tool::Claude, Kind::Instructions)));
-        assert_eq!(class("/Users/someone/code/app/.claude/CLAUDE.md"), Some((Tool::Claude, Kind::Instructions)));
-        assert_eq!(class("/Users/someone/code/app/AGENTS.md"), Some((Tool::Shared, Kind::Instructions)));
-        assert_eq!(class("/Users/someone/code/app/.cursorrules"), Some((Tool::Cursor, Kind::Instructions)));
+        assert_eq!(class("/Users/someone/.claude/CLAUDE.md"), Some(Kind::Instructions));
+        assert_eq!(class("/Users/someone/code/app/CLAUDE.md"), Some(Kind::Instructions));
+        assert_eq!(class("/Users/someone/code/app/CLAUDE.local.md"), Some(Kind::Instructions));
+        assert_eq!(class("/Users/someone/code/app/.claude/CLAUDE.md"), Some(Kind::Instructions));
+        assert_eq!(class("/Users/someone/code/app/AGENTS.md"), Some(Kind::Instructions));
     }
 
     #[test]
     fn claude_settings_rules_and_skills() {
-        assert_eq!(class("/Users/someone/.claude/settings.json"), Some((Tool::Claude, Kind::Settings)));
-        assert_eq!(class("/Users/someone/code/app/.claude/settings.local.json"), Some((Tool::Claude, Kind::Settings)));
-        assert_eq!(class("/Users/someone/.claude/rules/style.md"), Some((Tool::Claude, Kind::Rule)));
-        assert_eq!(class("/Users/someone/code/app/.claude/rules/frontend/forms.md"), Some((Tool::Claude, Kind::Rule)));
-        assert_eq!(class("/Users/someone/.claude/skills/review/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
-        assert_eq!(class("/Users/someone/code/app/.claude/skills/router/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
+        assert_eq!(class("/Users/someone/.claude/settings.json"), Some(Kind::Settings));
+        assert_eq!(class("/Users/someone/code/app/.claude/settings.local.json"), Some(Kind::Settings));
+        assert_eq!(class("/Users/someone/.claude/rules/style.md"), Some(Kind::Rule));
+        assert_eq!(class("/Users/someone/code/app/.claude/rules/frontend/forms.md"), Some(Kind::Rule));
+        assert_eq!(class("/Users/someone/.claude/skills/review/SKILL.md"), Some(Kind::Skill));
+        assert_eq!(class("/Users/someone/code/app/.claude/skills/router/SKILL.md"), Some(Kind::Skill));
     }
 
     #[test]
     fn plugin_and_synced_skills_are_claude_skills() {
-        assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
-        assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/morning/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
+        assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/SKILL.md"), Some(Kind::Skill));
+        assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/morning/SKILL.md"), Some(Kind::Skill));
         assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/SKILL.md"), None);
         assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/SKILL.md"), None);
         assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/notes.md"), None);
@@ -157,13 +138,13 @@ mod tests {
 
     #[test]
     fn agents_commands_output_styles_and_workflows() {
-        assert_eq!(class("/Users/someone/.claude/agents/reviewer.md"), Some((Tool::Claude, Kind::Agent)));
-        assert_eq!(class("/Users/someone/code/app/.claude/agents/reviewer.md"), Some((Tool::Claude, Kind::Agent)));
-        assert_eq!(class("/Users/someone/.claude/commands/standup.md"), Some((Tool::Claude, Kind::Command)));
-        assert_eq!(class("/Users/someone/code/app/.claude/commands/git/sync.md"), Some((Tool::Claude, Kind::Command)));
-        assert_eq!(class("/Users/someone/.claude/output-styles/terse.md"), Some((Tool::Claude, Kind::OutputStyle)));
-        assert_eq!(class("/Users/someone/code/app/.claude/workflows/review.js"), Some((Tool::Claude, Kind::Workflow)));
-        assert_eq!(class("/Users/someone/.claude/workflows/nightly.js"), Some((Tool::Claude, Kind::Workflow)));
+        assert_eq!(class("/Users/someone/.claude/agents/reviewer.md"), Some(Kind::Agent));
+        assert_eq!(class("/Users/someone/code/app/.claude/agents/reviewer.md"), Some(Kind::Agent));
+        assert_eq!(class("/Users/someone/.claude/commands/standup.md"), Some(Kind::Command));
+        assert_eq!(class("/Users/someone/code/app/.claude/commands/git/sync.md"), Some(Kind::Command));
+        assert_eq!(class("/Users/someone/.claude/output-styles/terse.md"), Some(Kind::OutputStyle));
+        assert_eq!(class("/Users/someone/code/app/.claude/workflows/review.js"), Some(Kind::Workflow));
+        assert_eq!(class("/Users/someone/.claude/workflows/nightly.js"), Some(Kind::Workflow));
         assert_eq!(class("/Users/someone/.claude/agents/nested/reviewer.md"), None);
         assert_eq!(class("/Users/someone/.claude/agents/notes.txt"), None);
         assert_eq!(class("/Users/someone/.claude/workflows/README.md"), None);
@@ -172,8 +153,8 @@ mod tests {
 
     #[test]
     fn mcp_is_only_a_project_dot_mcp_json() {
-        assert_eq!(class("/Users/someone/code/app/.mcp.json"), Some((Tool::Claude, Kind::Mcp)));
-        assert_eq!(class("/Users/someone/.mcp.json"), Some((Tool::Claude, Kind::Mcp)));
+        assert_eq!(class("/Users/someone/code/app/.mcp.json"), Some(Kind::Mcp));
+        assert_eq!(class("/Users/someone/.mcp.json"), Some(Kind::Mcp));
         assert_eq!(class("/Users/someone/.claude.json"), None);
         assert_eq!(class("/Users/someone/code/app/.claude/.mcp.json"), None);
         assert_eq!(class("/Users/someone/code/app/mcp.json"), None);
@@ -181,34 +162,35 @@ mod tests {
 
     #[test]
     fn a_second_profile_dir_is_read_like_the_main_one() {
-        assert_eq!(class("/Users/someone/.claude-review/settings.json"), Some((Tool::Claude, Kind::Settings)));
-        assert_eq!(class("/Users/someone/.claude-review/CLAUDE.md"), Some((Tool::Claude, Kind::Instructions)));
-        assert_eq!(class("/Users/someone/.claude-review/skills/wand/SKILL.md"), Some((Tool::Claude, Kind::Skill)));
-        assert_eq!(class("/Users/someone/.claude-review/rules/style.md"), Some((Tool::Claude, Kind::Rule)));
-        assert_eq!(class("/Users/someone/.claude-review/projects/-Users-someone/memory/MEMORY.md"), Some((Tool::Claude, Kind::MemoryIndex)));
+        assert_eq!(class("/Users/someone/.claude-review/settings.json"), Some(Kind::Settings));
+        assert_eq!(class("/Users/someone/.claude-review/CLAUDE.md"), Some(Kind::Instructions));
+        assert_eq!(class("/Users/someone/.claude-review/skills/wand/SKILL.md"), Some(Kind::Skill));
+        assert_eq!(class("/Users/someone/.claude-review/rules/style.md"), Some(Kind::Rule));
+        assert_eq!(class("/Users/someone/.claude-review/projects/-Users-someone/memory/MEMORY.md"), Some(Kind::MemoryIndex));
         assert_eq!(class("/Users/someone/code/.claude-review/settings.json"), None);
         assert_eq!(class("/Users/someone/.claude-review/settings.json.bak"), None);
     }
 
     #[test]
     fn claude_memory_only_inside_the_projects_store() {
-        assert_eq!(class("/Users/someone/.claude/projects/-Users-someone/memory/MEMORY.md"), Some((Tool::Claude, Kind::MemoryIndex)));
-        assert_eq!(class("/Users/someone/.claude/projects/-Users-someone/memory/feedback_x.md"), Some((Tool::Claude, Kind::Memory)));
+        assert_eq!(class("/Users/someone/.claude/projects/-Users-someone/memory/MEMORY.md"), Some(Kind::MemoryIndex));
+        assert_eq!(class("/Users/someone/.claude/projects/-Users-someone/memory/feedback_x.md"), Some(Kind::Memory));
         assert_eq!(class("/Users/someone/code/app/memory/MEMORY.md"), None);
     }
 
     #[test]
-    fn cursor_rules_and_skills() {
-        assert_eq!(class("/Users/someone/.cursor/rules/no-commits.mdc"), Some((Tool::Cursor, Kind::Rule)));
-        assert_eq!(class("/Users/someone/code/app/.cursor/rules/api/errors.mdc"), Some((Tool::Cursor, Kind::Rule)));
-        assert_eq!(class("/Users/someone/code/app/.cursor/rules/plain.md"), Some((Tool::Cursor, Kind::Rule)));
-        assert_eq!(class("/Users/someone/code/app/.cursor/skills/deploy/SKILL.md"), Some((Tool::Cursor, Kind::Skill)));
+    fn cursor_files_are_not_config() {
+        assert_eq!(class("/Users/someone/.cursor/rules/no-commits.mdc"), None);
+        assert_eq!(class("/Users/someone/code/app/.cursor/rules/api/errors.mdc"), None);
+        assert_eq!(class("/Users/someone/code/app/.cursor/rules/plain.md"), None);
+        assert_eq!(class("/Users/someone/code/app/.cursor/skills/deploy/SKILL.md"), None);
+        assert_eq!(class("/Users/someone/code/app/.cursorrules"), None);
     }
 
     #[test]
     fn reference_docs_live_in_docs_claude() {
-        assert_eq!(class("/Users/someone/acme/docs/claude/frontends.md"), Some((Tool::Claude, Kind::Reference)));
-        assert_eq!(class("/Users/someone/app/docs/claude/deep/notes.md"), Some((Tool::Claude, Kind::Reference)));
+        assert_eq!(class("/Users/someone/acme/docs/claude/frontends.md"), Some(Kind::Reference));
+        assert_eq!(class("/Users/someone/app/docs/claude/deep/notes.md"), Some(Kind::Reference));
         assert_eq!(class("/Users/someone/app/docs/notes.md"), None);
         assert_eq!(class("/Users/someone/app/docs/claude/notes.txt"), None);
     }

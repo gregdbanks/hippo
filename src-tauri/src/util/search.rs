@@ -22,7 +22,7 @@ pub fn search(home: &std::path::Path, inv: &Inventory, query: &str) -> Vec<Searc
     }
     let mut seen = std::collections::HashSet::new();
     let mut hits = Vec::new();
-    let files = inv.claude_global.iter().chain(inv.cursor_global.iter()).chain(inv.projects.iter().flat_map(|p| p.files.iter()));
+    let files = inv.claude_global.iter().chain(inv.projects.iter().flat_map(|p| p.files.iter()));
     for f in files.filter(|f| f.link_target.is_none()) {
         let Some(target) = crate::util::config_paths::resolve(home, std::path::Path::new(&f.path)) else { continue };
         if !seen.insert(target.clone()) {

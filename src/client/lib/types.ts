@@ -1,4 +1,3 @@
-export type Tool = 'claude' | 'cursor' | 'shared';
 export type Kind =
   | 'instructions'
   | 'rule'
@@ -15,11 +14,8 @@ export type Kind =
 export type Loading =
   | 'always'
   | 'scoped'
-  | 'agentDecides'
-  | 'manual'
   | 'onDemand'
   | 'config'
-  | 'ignored'
   | 'skipped';
 export type Level = 'ok' | 'warn' | 'over';
 export type Unit = 'lines' | 'bytes' | 'chars';
@@ -37,7 +33,6 @@ export interface Budget {
 export interface ConfigFile {
   path: string;
   name: string;
-  tool: Tool;
   kind: Kind;
   loading: Loading;
   loadingNote: string;
@@ -49,7 +44,6 @@ export interface ConfigFile {
   budgets: Budget[];
   issues: string[];
   linkTarget: string | null;
-  mirroredFrom: string | null;
   references: Reference[];
   uses: ToolUse[];
   addedBy: AddedBy | null;
@@ -83,23 +77,6 @@ export interface Reference {
   kind: RefKind;
 }
 
-export type AgentsLink = 'linked' | 'separate' | 'unshared' | 'noClaudeMd';
-export type MirrorState = 'missing' | 'outdated' | 'current' | 'handWritten' | 'orphaned';
-
-export interface MirrorItem {
-  source: string | null;
-  dest: string;
-  state: MirrorState;
-}
-
-export interface MirrorReport {
-  created: string[];
-  updated: string[];
-  removed: string[];
-  unchanged: string[];
-  skipped: string[];
-}
-
 export interface LoadItem {
   path: string;
   label: string;
@@ -118,10 +95,6 @@ export interface Project {
   memorySlug: string | null;
   files: ConfigFile[];
   claudeSession: SessionLoad;
-  cursorSession: SessionLoad;
-  agentsLink: AgentsLink;
-  mirror: MirrorItem[];
-  usesCursor: boolean;
   worktreeOf: string | null;
 }
 
@@ -150,7 +123,6 @@ export interface Inventory {
   home: string;
   contextWindow: number;
   claudeGlobal: ConfigFile[];
-  cursorGlobal: ConfigFile[];
   projects: Project[];
   profiles: Profile[];
   hasUserMcpConfig: boolean;
@@ -188,7 +160,7 @@ export interface UsageEvent {
   project: string;
 }
 
-export type NewFileKind = 'claudeRule' | 'cursorRule' | 'claudeSkill' | 'cursorSkill';
+export type NewFileKind = 'claudeRule' | 'claudeSkill';
 
 export interface FileData {
   content: string;

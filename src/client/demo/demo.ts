@@ -26,7 +26,7 @@ interface DemoRunDetail {
 }
 
 interface Snapshot {
-  inventory: { home: string; projects: { root: string; agentsLink: string; mirror: { state: string }[]; memorySlug: string | null; files: { path: string; kind: string; name: string; description: string; bytes: number; tokens: number; modified: string }[] }[] };
+  inventory: { home: string; projects: { root: string; memorySlug: string | null; files: { path: string; kind: string; name: string; description: string; bytes: number; tokens: number; modified: string }[] }[] };
   contents: Record<string, string>;
   alerts: unknown[];
   workflowRuns: DemoRun[];
@@ -45,7 +45,6 @@ const overrides: { folders: Record<string, { icon: string | null; label: string 
 };
 
 function templateFor(kind: string, name: string): string {
-  if (kind === 'cursorRule') return `---\ndescription: \nglobs: \nalwaysApply: false\n---\n\n# ${name}\n\n- \n`;
   if (kind.endsWith('Skill')) return `---\nname: ${name}\ndescription: \n---\n\n# ${name}\n\n`;
   return `# ${name}\n\n- \n`;
 }
@@ -79,18 +78,10 @@ mockIPC((cmd, args) => {
       return { sizeBytes: 1, tokens: 1, modified: 'demo' };
     case 'create_config_file': {
       const { root, kind, name } = a as { root: string; kind: string; name: string };
-      const path = kind === 'cursorRule' ? `${root}/.cursor/rules/${name}.mdc`
-        : kind === 'claudeRule' ? `${root}/.claude/rules/${name}.md`
-        : `${root}/${kind === 'cursorSkill' ? '.cursor' : '.claude'}/skills/${name}/SKILL.md`;
+      const path = kind === 'claudeRule' ? `${root}/.claude/rules/${name}.md` : `${root}/.claude/skills/${name}/SKILL.md`;
       contents[path] = templateFor(kind, name);
       return path;
     }
-    case 'mirror_rules_to_cursor':
-      snapshot.inventory.projects.filter(p => p.root === a.root).forEach(p => p.mirror.forEach(m => { m.state = 'current'; }));
-      return { created: ['.cursor/rules/forms.mdc', '.cursor/rules/style.mdc'], updated: [], removed: [], unchanged: [], skipped: [] };
-    case 'share_with_cursor':
-      snapshot.inventory.projects.filter(p => p.root === a.root).forEach(p => { p.agentsLink = 'linked'; });
-      return `${a.root}/AGENTS.md`;
     case 'search_configs': {
       const q = String(a.query).toLowerCase();
       const hits: { path: string; name: string; line: number; text: string }[] = [];

@@ -6,7 +6,6 @@ fn main() {
     let files = inventory
         .claude_global
         .iter()
-        .chain(inventory.cursor_global.iter())
         .chain(inventory.projects.iter().flat_map(|p| p.files.iter()))
         .chain(inventory.profiles.iter().flat_map(|p| p.files.iter()));
     let contents: serde_json::Map<String, serde_json::Value> = files

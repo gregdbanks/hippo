@@ -10,7 +10,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
   return {
     path,
     name: isSkill ? parts[parts.length - 2] : parts[parts.length - 1],
-    tool: 'claude',
     kind: isSkill ? 'skill' : 'instructions',
     loading: isSkill ? 'onDemand' : 'always',
     loadingNote: '',
@@ -22,7 +21,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     budgets: [],
     issues: [],
     linkTarget: null,
-    mirroredFrom: null,
     addedBy: null,
     references: [],
     uses: [],
@@ -38,10 +36,6 @@ function project(root: string, files: ConfigFile[], over: Partial<Project> = {})
     memorySlug: null,
     files,
     claudeSession: { tokens: 0, items: [] },
-    cursorSession: { tokens: 0, items: [] },
-    agentsLink: 'noClaudeMd',
-    mirror: [],
-    usesCursor: false,
     worktreeOf: null,
     ...over,
   };
@@ -53,7 +47,7 @@ const globalSkill = file(`${home}/.claude/skills/wand/SKILL.md`, { tokens: 300 }
 const globalDoc = file(`${home}/.claude/docs/notes.md`, { kind: 'reference', loading: 'onDemand', tokens: 80 });
 const codeMd = file(`${home}/code/CLAUDE.md`, { tokens: 40 });
 const shopMd = file(`${home}/code/shop/CLAUDE.md`, { tokens: 200 });
-const shopAgents = file(`${home}/code/shop/AGENTS.md`, { tool: 'shared', loading: 'skipped', tokens: 200 });
+const shopAgents = file(`${home}/code/shop/AGENTS.md`, { loading: 'skipped', tokens: 200 });
 const shopStyle = file(`${home}/code/shop/.claude/rules/style.md`, { kind: 'rule', tokens: 20 });
 const shopForms = file(`${home}/code/shop/.claude/rules/forms.md`, { kind: 'rule', loading: 'scoped', tokens: 25 });
 const shopSkill = file(`${home}/code/shop/.claude/skills/checkout/SKILL.md`, { tokens: 90 });
@@ -61,8 +55,6 @@ const shopDoc = file(`${home}/code/shop/docs/arch.md`, { kind: 'reference', load
 const shopIndex = file(`${home}/.claude/projects/-Users-a-code-shop/memory/MEMORY.md`, { kind: 'memoryIndex', tokens: 15 });
 const shopMemory = file(`${home}/.claude/projects/-Users-a-code-shop/memory/feedback_totals.md`, { kind: 'memory', loading: 'onDemand', tokens: 12 });
 const shopSettings = file(`${home}/code/shop/.claude/settings.json`, { kind: 'settings', loading: 'config', tokens: 10 });
-const shopCursorRule = file(`${home}/code/shop/.cursor/rules/offline.mdc`, { tool: 'cursor', kind: 'rule', loading: 'scoped', tokens: 7 });
-const shopCursorJunk = file(`${home}/code/shop/.cursor/rules/old.md`, { tool: 'cursor', kind: 'rule', loading: 'ignored', tokens: 3 });
 const profileSettings = file(`${home}/.claude-review/settings.json`, { kind: 'settings', loading: 'config', tokens: 5 });
 
 const shopSession = {
@@ -81,11 +73,9 @@ const shopSession = {
 const code = project(`${home}/code`, [codeMd], {
   claudeSession: { tokens: 144, items: [shopSession.items[0], shopSession.items[1], shopSession.items[5]] },
 });
-const shop = project(`${home}/code/shop`, [shopMd, shopAgents, shopStyle, shopForms, shopSkill, shopDoc, shopIndex, shopMemory, shopSettings, shopCursorRule, shopCursorJunk], {
+const shop = project(`${home}/code/shop`, [shopMd, shopAgents, shopStyle, shopForms, shopSkill, shopDoc, shopIndex, shopMemory, shopSettings], {
   memorySlug: '-Users-a-code-shop',
   claudeSession: shopSession,
-  cursorSession: { tokens: 200, items: [{ path: shopAgents.path, label: '~/code/shop/AGENTS.md', tokens: 200 }] },
-  usesCursor: true,
 });
 const gone = project(`${home}/old`, [], { exists: false });
 
@@ -93,7 +83,6 @@ const inv: Inventory = {
   home,
   contextWindow: 200000,
   claudeGlobal: [globalMd, globalSettings, globalSkill, globalDoc],
-  cursorGlobal: [],
   projects: [shop, gone, code],
   profiles: [{ root: `${home}/.claude-review`, name: '~/.claude-review', files: [profileSettings], links: [] }],
   hasUserMcpConfig: false,
@@ -101,7 +90,7 @@ const inv: Inventory = {
   gitUser: null,
 };
 
-const bands = assignBands(inv, shop.root, 'claude', []);
+const bands = assignBands(inv, shop.root, []);
 const band = (id: string) => bands.find(b => b.id === id)!;
 const paths = (id: string) => band(id).groups.flatMap(g => g.items.map(i => i.path));
 
@@ -115,18 +104,13 @@ describe('startFolders', () => {
 
 describe('sessionFor', () => {
   it('uses the project session Hippo already computed', () => {
-    expect(sessionFor(inv, shop.root, 'claude')).toBe(shopSession);
-    expect(sessionFor(inv, shop.root, 'cursor')).toBe(shop.cursorSession);
+    expect(sessionFor(inv, shop.root)).toBe(shopSession);
   });
 
   it('builds a home session from the global files that always load, with the skill listings Hippo measured', () => {
-    const s = sessionFor(inv, home, 'claude');
+    const s = sessionFor(inv, home);
     expect(s.items.map(i => i.path)).toEqual([globalMd.path, globalSkill.path]);
     expect(s.tokens).toBe(104);
-  });
-
-  it('has nothing in files for a Cursor session started at home', () => {
-    expect(sessionFor(inv, home, 'cursor')).toEqual({ tokens: 0, items: [] });
   });
 });
 
@@ -167,23 +151,13 @@ describe('assignBands', () => {
       ['Other profiles', ['settings.json']],
     ]);
     expect(band('never').groups[0].items[0].note).toBe(shopAgents.loadingNote || null);
-  });
-
-  it('leaves Cursor-only files out of the Claude bands and the other way round', () => {
-    expect(paths('demand')).not.toContain(shopCursorRule.path);
-    expect(paths('never')).not.toContain(shopCursorJunk.path);
-    const cursor = assignBands(inv, shop.root, 'cursor', []);
-    const cursorPaths = (id: string) => cursor.find(b => b.id === id)!.groups.flatMap(g => g.items.map(i => i.path));
-    expect(cursorPaths('project')).toEqual([shopAgents.path]);
-    expect(cursorPaths('demand')).toEqual([shopCursorRule.path]);
-    expect(cursorPaths('never')).toEqual([shopCursorJunk.path]);
-    expect(cursorPaths('always')).toEqual([]);
+    expect(band('never').groups[0].note).toBe('A CLAUDE.md applies here, so Claude reads that instead.');
   });
 
   it('puts an always file Hippo does not count for this folder in On demand with a note', () => {
     const parentRule = file(`${home}/code/.claude/rules/team.md`, { kind: 'rule', tokens: 9 });
     const withRule: Inventory = { ...inv, projects: [shop, { ...code, files: [codeMd, parentRule] }] };
-    const demand = assignBands(withRule, shop.root, 'claude', []).find(b => b.id === 'demand')!;
+    const demand = assignBands(withRule, shop.root, []).find(b => b.id === 'demand')!;
     const group = demand.groups.find(g => g.items.some(i => i.path === parentRule.path))!;
     expect(group.title).toBe('Not counted for this folder');
     expect(group.note).toMatch(/Hippo/);
@@ -192,12 +166,12 @@ describe('assignBands', () => {
   it('shows hooks in On events and says when there are none', () => {
     expect(band('event').count).toBe(0);
     expect(band('event').groups).toEqual([]);
-    const withHooks = assignBands(inv, shop.root, 'claude', [{ event: 'PostToolUse', matcher: 'Edit|Write', command: 'npm run lint', from: globalSettings.path }]);
+    const withHooks = assignBands(inv, shop.root, [{ event: 'PostToolUse', matcher: 'Edit|Write', command: 'npm run lint', from: globalSettings.path }]);
     expect(withHooks.find(b => b.id === 'event')!.count).toBe(1);
   });
 
   it('says what loads from home: only the Always band', () => {
-    const atHome = assignBands(inv, home, 'claude', []);
+    const atHome = assignBands(inv, home, []);
     expect(atHome.find(b => b.id === 'project')!.groups).toEqual([]);
     expect(atHome.find(b => b.id === 'always')!.count).toBe(3);
     expect(atHome.find(b => b.id === 'demand')!.groups.map(g => g.title)).toEqual(['Skill bodies', 'Reference docs']);
@@ -205,7 +179,7 @@ describe('assignBands', () => {
 
   it('lists an item once even when the session repeats its path', () => {
     const doubled = { ...shopSession, items: [...shopSession.items, shopSession.items[2]] };
-    const twice = assignBands({ ...inv, projects: [{ ...shop, claudeSession: doubled }, code] }, shop.root, 'claude', []);
+    const twice = assignBands({ ...inv, projects: [{ ...shop, claudeSession: doubled }, code] }, shop.root, []);
     expect(twice.find(b => b.id === 'project')!.groups[0].items).toHaveLength(2);
   });
 });
@@ -220,18 +194,18 @@ describe('filterBands', () => {
   });
 
   it('keeps hooks when there is no filter', () => {
-    const hooked = assignBands(inv, shop.root, 'claude', [{ event: 'Stop', matcher: '', command: 'say hi', from: globalSettings.path }]);
+    const hooked = assignBands(inv, shop.root, [{ event: 'Stop', matcher: '', command: 'say hi', from: globalSettings.path }]);
     expect(filterBands(hooked, () => true).find(b => b.id === 'event')!.count).toBe(1);
   });
 });
 
 describe('loadMeter', () => {
   it('splits the session tokens into always and per project', () => {
-    expect(loadMeter(inv, shop.root, 'claude')).toEqual({ always: 104, project: 280, total: 384, contextWindow: 200000 });
+    expect(loadMeter(inv, shop.root)).toEqual({ always: 104, project: 280, total: 384, contextWindow: 200000 });
   });
 
   it('is all always from home', () => {
-    expect(loadMeter(inv, home, 'claude')).toEqual({ always: 104, project: 0, total: 104, contextWindow: 200000 });
+    expect(loadMeter(inv, home)).toEqual({ always: 104, project: 0, total: 104, contextWindow: 200000 });
   });
 });
 
@@ -276,7 +250,7 @@ describe('assignBands with agents, commands, workflows, output styles and MCP', 
   const mcp = file(`${home}/code/shop/.mcp.json`, { kind: 'mcp', loading: 'config', tokens: 30 });
   const shopExt = project(`${home}/code/shop`, [shopMd, command, mcp], { claudeSession: { tokens: 300, items: [{ path: globalMd.path, label: '~/.claude/CLAUDE.md', tokens: 100 }, { path: shopMd.path, label: '~/code/shop/CLAUDE.md', tokens: 200 }] } });
   const ext: Inventory = { ...inv, claudeGlobal: [globalMd, agent, workflow, style], projects: [shopExt] };
-  const extBands = assignBands(ext, shopExt.root, 'claude', []);
+  const extBands = assignBands(ext, shopExt.root, []);
   const titles = (id: string) => extBands.find(b => b.id === id)?.groups.map(g => [g.title, g.items.map(i => i.name)]);
 
   it('puts output styles and MCP servers in Always as config', () => {

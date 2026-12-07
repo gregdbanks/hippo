@@ -4,7 +4,6 @@ import type { IconName } from '../lib/configmap';
 const PATHS: Record<IconName, ReactElement> = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M10 20v-6h4v6" /></>,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
-  cursor: <path d="M4 3l16 7.5-7 2-2.5 7z" />,
   briefcase: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M3 13h18" /></>,
   code: <><path d="M8 7l-5 5 5 5" /><path d="M16 7l5 5-5 5" /><path d="M14 4l-4 16" /></>,
   branch: <><circle cx="6" cy="5" r="2.5" /><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="8" r="2.5" /><path d="M6 7.5v9M18 10.5a6 6 0 0 1-6 6H9" /></>,
@@ -39,7 +38,7 @@ const PATHS: Record<IconName, ReactElement> = {
   constellation: <><circle cx="5" cy="6" r="1.5" /><circle cx="19" cy="5" r="1.5" /><circle cx="12" cy="13" r="2" /><circle cx="6" cy="19" r="1.5" /><circle cx="19" cy="17" r="1.5" /><path d="M6.3 7l4.5 4.6M17.8 6l-4.3 5.3M10.8 14.6L7 17.8M13.8 14.3l4 2" /></>,
 };
 
-export const FOLDER_ICONS: IconName[] = ['folder', 'home', 'gear', 'cursor', 'briefcase', 'code', 'branch', 'brain', 'archive', 'zap', 'cloud', 'puzzle', 'list', 'book', 'rocket', 'flask', 'palette', 'blocks', 'message', 'cog', 'box'];
+export const FOLDER_ICONS: IconName[] = ['folder', 'home', 'gear', 'briefcase', 'code', 'branch', 'brain', 'archive', 'zap', 'cloud', 'puzzle', 'list', 'book', 'rocket', 'flask', 'palette', 'blocks', 'message', 'cog', 'box'];
 
 const isIcon = (name: string): name is IconName => name in PATHS;
 

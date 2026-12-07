@@ -1,13 +1,10 @@
-import type { Budget, ConfigFile, Kind, Level, Loading, MirrorItem, Tool, Unit } from './types';
+import type { Budget, ConfigFile, Kind, Level, Loading, Unit } from './types';
 
 export const LOADING_LABEL: Record<Loading, string> = {
   always: 'Every session',
   scoped: 'Matching files',
-  agentDecides: 'When relevant',
-  manual: 'When @-mentioned',
   onDemand: 'On demand',
   config: 'Settings',
-  ignored: 'Ignored',
   skipped: 'Skipped by Claude',
 };
 
@@ -24,12 +21,6 @@ export const KIND_LABEL: Record<Kind, string> = {
   outputStyle: 'Output style',
   workflow: 'Workflow',
   mcp: 'MCP servers',
-};
-
-export const TOOL_LABEL: Record<Tool, string> = {
-  claude: 'Claude',
-  cursor: 'Cursor',
-  shared: 'Claude + Cursor',
 };
 
 const LEVEL_RANK: Record<Level, number> = { ok: 0, warn: 1, over: 2 };
@@ -93,16 +84,6 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (days < 30) return `${days}d ago`;
   if (days < 365) return `${Math.floor(days / 30)}mo ago`;
   return `${Math.floor(days / 365)}y ago`;
-}
-
-export function mirrorNeedsRun(items: MirrorItem[]): boolean {
-  return items.some(i => i.state === 'missing' || i.state === 'outdated' || i.state === 'orphaned');
-}
-
-export function mirrorSourcePath(file: ConfigFile): string | null {
-  if (!file.mirroredFrom) return null;
-  const at = file.path.indexOf('/.cursor/rules/');
-  return at < 0 ? null : `${file.path.slice(0, at)}/${file.mirroredFrom}`;
 }
 
 export function usedBy(files: ConfigFile[], path: string): ConfigFile[] {

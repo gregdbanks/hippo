@@ -25,7 +25,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
   return {
     path,
     name: parts[parts.length - 1],
-    tool: 'claude',
     kind: 'instructions',
     loading: 'always',
     loadingNote: '',
@@ -37,7 +36,6 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     budgets: [],
     issues: [],
     linkTarget: null,
-    mirroredFrom: null,
     addedBy: null,
     references: [],
     uses: [],
