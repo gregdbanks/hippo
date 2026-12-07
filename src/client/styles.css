@@ -1210,3 +1210,7 @@ body {
   .portable-table td { border: none; padding: 3px 0; }
   .portable-table td[data-label]::before { content: attr(data-label) ": "; color: #8b8fa3; }
 }
+
+.memory-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 24px; }
+.memory-folder { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid #2a2f3e; border-radius: 8px; background: #1a1f2e; color: inherit; text-decoration: none; }
+.memory-folder:hover { border-color: #3a4160; }

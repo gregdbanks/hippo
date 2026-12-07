@@ -5,7 +5,7 @@ import { AlertSettings } from '../components/AlertSettings';
 import { MessageWriterCard } from '../components/MessageWriterCard';
 import type { ConfigFile, Inventory } from '../lib/types';
 import { displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
-import { globalBreakdown, globalDetail } from '../lib/overview';
+import { globalBreakdown, globalDetail, memoryFolders } from '../lib/overview';
 import { PORTABLE_ROWS, portableCounts } from '../lib/portable';
 
 function attentionList(inv: Inventory): ConfigFile[] {
@@ -27,6 +27,7 @@ export default function Overview() {
   const over = attention.filter(f => worstLevel(f) === 'over').length;
   const portable = portableCounts(data, []);
   const portableFiles = PORTABLE_ROWS.filter(r => r.status === 'portable').reduce((sum, r) => sum + portable[r.id].count, 0);
+  const memory = memoryFolders(data);
   const busiest = [...data.projects].filter(p => p.exists).sort((a, b) => b.claudeSession.tokens - a.claudeSession.tokens);
 
   return (
@@ -58,6 +59,18 @@ export default function Overview() {
             </div>
             {f.budgets.filter(b => b.level !== 'ok').map(b => <Gauge key={b.label} budget={b} />)}
             {f.issues.map(i => <p key={i} className="issue">{i}</p>)}
+          </Link>
+        ))}
+      </div>
+
+      <h2>Memory</h2>
+      <p className="muted small">Notes Claude saves for itself, per folder. Open one to read, edit or delete them.</p>
+      {memory.length === 0 && <p className="empty-note">No memory files.</p>}
+      <div className="memory-folders">
+        {memory.map(m => (
+          <Link key={m.slug} to={`/memories/${encodeURIComponent(m.slug)}`} className="memory-folder">
+            <strong>{m.name}</strong>
+            <span className="muted small">{m.memories === 0 ? 'Index only' : `${m.memories} ${m.memories === 1 ? 'memory' : 'memories'}`}</span>
           </Link>
         ))}
       </div>
