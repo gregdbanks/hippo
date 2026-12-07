@@ -108,6 +108,8 @@ pub fn run() {
             commands::skill_usage::skill_usage,
             commands::guides::list_guides,
             commands::guides::read_guide,
+            commands::message_writer::message_writer_status,
+            commands::message_writer::open_message_writer,
             commands::overrides::get_map_overrides,
             commands::overrides::set_folder_override,
             commands::overrides::set_skill_category,

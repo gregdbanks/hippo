@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { allFiles, useInventory } from '../hooks/useInventory';
 import { Gauge } from '../components/Gauge';
 import { AlertSettings } from '../components/AlertSettings';
+import { MessageWriterCard } from '../components/MessageWriterCard';
 import type { ConfigFile, Inventory } from '../lib/types';
 import { TOOL_LABEL, displayPath, editorLink, formatTokens, mirrorNeedsRun, percentOf, worstLevel } from '../lib/format';
 
@@ -66,6 +67,8 @@ export default function Overview() {
           {outOfSync.length} project{outOfSync.length === 1 ? '' : 's'}: {outOfSync.map(p => p.name).join(', ')}. <Link to="/cursor">Fix on the Cursor page</Link>
         </p>
       )}
+
+      <MessageWriterCard />
 
       <h2>Alerts</h2>
       <AlertSettings />

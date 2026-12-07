@@ -3,6 +3,7 @@ pub mod files;
 pub mod guides;
 pub mod inventory;
 pub mod memories;
+pub mod message_writer;
 pub mod overrides;
 pub mod search;
 pub mod skill_usage;

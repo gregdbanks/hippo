@@ -196,3 +196,11 @@ export interface FileData {
   modified: string;
   tokens: number;
 }
+
+export interface MessageWriterStatus {
+  configured: boolean;
+  writer: string | null;
+  model: string | null;
+  appName: string | null;
+  error: string | null;
+}

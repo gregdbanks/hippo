@@ -140,6 +140,10 @@ mockIPC((cmd, args) => {
       return false;
     case 'list_guides':
       return [];
+    case 'message_writer_status':
+      return { configured: true, writer: 'local', model: 'small-model:8b', appName: 'Rules App', error: null };
+    case 'open_message_writer':
+      return null;
     case 'list_workflow_runs':
       return snapshot.workflowRuns.slice();
     case 'skill_usage':

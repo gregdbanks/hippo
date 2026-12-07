@@ -1197,3 +1197,10 @@ body {
 .concept-lc-points li { margin-bottom: 0.4rem; }
 .concept-lc-course { margin: 0; font-size: 0.85rem; color: #c5c8d0; }
 @media (max-width: 900px) { .concept-lc-grid { grid-template-columns: 1fr; } }
+
+.writer-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid #2a2f3e; border-radius: 8px; background: #1a1f2e; margin-bottom: 24px; }
+.writer-card p { margin: 6px 0 0; }
+.writer-detail { margin-left: 8px; }
+.badge-on { background: rgba(80, 180, 120, 0.15); color: var(--level-ok); }
+.badge-off { background: rgba(140, 140, 150, 0.15); color: #9aa0ad; }
+@media (max-width: 600px) { .writer-card { flex-direction: column; } }
