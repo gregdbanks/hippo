@@ -521,8 +521,8 @@ body {
 .usage-line .map-total { margin: 0; }
 .usage-line .usage-spark { margin: 0.3rem 0 0.15rem; }
 .usage-line .small { margin: 0; }
-.tree-uses { color: #c5c8d0; }
-.tree-uses.tree-unused { color: #fb923c; }
+.badge-uses { background: rgba(197, 200, 208, 0.12); color: #c5c8d0; }
+.badge-uses.badge-unused { background: rgba(251, 146, 60, 0.15); color: #fb923c; }
 .source-chips > .seg { display: inline-flex; gap: 2px; padding: 2px; background: #0f1219; border: 1px solid #222736; border-radius: 7px; margin-right: 0.6rem; text-transform: none; letter-spacing: 0; }
 .seg-btn { all: unset; cursor: pointer; padding: 0.15rem 0.6rem; border-radius: 5px; font-size: 0.75rem; color: #8b8fa3; }
 .seg-btn:hover { color: #fff; }

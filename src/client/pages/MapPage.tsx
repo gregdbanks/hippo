@@ -152,7 +152,6 @@ interface TreeContext {
   toggle: (id: string) => void;
   skillByPath: Map<string, SkillInfo>;
   sourceByPath: Map<string, FileSource>;
-  order: SkillOrder;
   usage: Map<string, SkillUsage>;
 }
 
@@ -179,7 +178,7 @@ function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; c
   const info = ctx.skillByPath.get(f.path);
   const source = ctx.sourceByPath.get(f.path);
   const note = inSkills && info ? (info.calls.length ? `calls ${info.calls.map(c => c.name).join(', ')}` : '') : f.description;
-  const uses = inSkills && info && ctx.order !== 'name' ? ctx.usage.get(f.path) : undefined;
+  const uses = info ? ctx.usage.get(f.path) : undefined;
   return (
     <div className={`tree-row ${ctx.selected === node.id ? 'selected' : ''} ${node.copyOf ? 'dim' : ''}`} data-node-id={node.id} onClick={() => ctx.select(node.id)}>
       <span className="tree-chevron leaf" />
@@ -192,9 +191,8 @@ function FileRow({ node, inSkills, ctx }: { node: TreeFile; inSkills: boolean; c
         {source && <span className="badge badge-source" title={source.note}>{source.label}</span>}
         {inSkills && info ? <span className="badge badge-origin">{info.plugin ?? ORIGIN_LABEL[info.origin]}</span> : <span className={`badge badge-kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>}
         {!inSkills && f.loading !== 'config' && <span className={`badge badge-load-${f.loading}`} title={f.loadingNote}>{LOADING_LABEL[f.loading]}</span>}
-        {inSkills && info && ctx.order !== 'name'
-          ? <span className={`mono tree-uses ${uses?.total ? '' : 'tree-unused'}`}>{useCountLabel(uses)}</span>
-          : <span className="mono">{f.lines}</span>}
+        {info && <span className={`badge badge-uses ${uses?.total ? '' : 'badge-unused'}`}>{useCountLabel(uses)}</span>}
+        <span className="mono">{f.lines}</span>
       </span>
     </div>
   );
@@ -683,7 +681,6 @@ export default function MapPage() {
     toggle,
     skillByPath: model.skillByPath,
     sourceByPath: model.sourceByPath,
-    order,
     usage: model.usage,
   };
   const node = selected ? model.nodes.get(selected) ?? null : null;
