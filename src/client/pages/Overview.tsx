@@ -5,6 +5,8 @@ import { AlertSettings } from '../components/AlertSettings';
 import { MessageWriterCard } from '../components/MessageWriterCard';
 import type { ConfigFile, Inventory } from '../lib/types';
 import { displayPath, editorLink, formatTokens, percentOf, worstLevel } from '../lib/format';
+import { globalBreakdown, globalDetail } from '../lib/overview';
+import { PORTABLE_ROWS, portableCounts } from '../lib/portable';
 
 function attentionList(inv: Inventory): ConfigFile[] {
   const rank = { over: 0, warn: 1, ok: 2 };
@@ -23,6 +25,8 @@ export default function Overview() {
   const files = allFiles(data);
   const attention = attentionList(data);
   const over = attention.filter(f => worstLevel(f) === 'over').length;
+  const portable = portableCounts(data, []);
+  const portableFiles = PORTABLE_ROWS.filter(r => r.status === 'portable').reduce((sum, r) => sum + portable[r.id].count, 0);
   const busiest = [...data.projects].filter(p => p.exists).sort((a, b) => b.claudeSession.tokens - a.claudeSession.tokens);
 
   return (
@@ -38,7 +42,8 @@ export default function Overview() {
       <div className="summary-grid">
         <div className="summary-card"><div className="label">Config files</div><div className="value">{files.length}</div><div className="detail">{data.projects.length} projects</div></div>
         <div className="summary-card"><div className="label">Over a limit</div><div className={`value ${over ? 'text-over' : ''}`}>{over}</div><div className="detail">{attention.length - over} close to a limit or with a problem</div></div>
-        <div className="summary-card"><div className="label">Claude, global</div><div className="value">{data.claudeGlobal.length}</div><div className="detail"><Link to="/claude">View Claude files</Link></div></div>
+        <div className="summary-card"><div className="label">Global</div><div className="value">{data.claudeGlobal.length}</div><div className="detail">{globalDetail(globalBreakdown(data.claudeGlobal))}. <Link to="/claude">View</Link></div></div>
+        <div className="summary-card"><div className="label">Portable</div><div className="value">{portableFiles}</div><div className="detail">AGENTS.md files and skills that work in other agents. <Link to="/portable">Take it elsewhere</Link></div></div>
       </div>
 
       <h2>Needs attention</h2>
@@ -63,7 +68,7 @@ export default function Overview() {
       <AlertSettings />
 
       <h2>What loads every session</h2>
-      <p className="muted small">Estimated tokens Claude reads before you type anything, per project: global and project CLAUDE.md files, always-on rules, the memory index and skill descriptions.</p>
+      <p className="muted small">Estimated tokens Claude reads before you type anything, per project: instruction files (CLAUDE.md and AGENTS.md), always-on rules, the memory index and skill descriptions.</p>
       <table className="data-table">
         <thead><tr><th>Project</th><th>Claude</th></tr></thead>
         <tbody>
