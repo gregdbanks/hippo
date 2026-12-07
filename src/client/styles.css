@@ -1195,3 +1195,18 @@ body {
 .badge-on { background: rgba(80, 180, 120, 0.15); color: var(--level-ok); }
 .badge-off { background: rgba(140, 140, 150, 0.15); color: #9aa0ad; }
 @media (max-width: 600px) { .writer-card { flex-direction: column; } }
+
+.portable-table-wrap { overflow-x: auto; margin-bottom: 24px; }
+.portable-table td { vertical-align: top; }
+.portable-portable { background: rgba(80, 180, 120, 0.15); color: var(--level-ok); }
+.portable-translate { background: rgba(230, 170, 60, 0.15); color: var(--level-warn); }
+.portable-toolOnly { background: rgba(140, 140, 150, 0.15); color: #9aa0ad; }
+.portable-prompt { position: relative; border: 1px solid #2a2f3e; border-radius: 8px; background: #1a1f2e; padding: 14px 16px; }
+.portable-prompt pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; font-size: 13px; }
+@media (max-width: 600px) {
+  .portable-table thead { display: none; }
+  .portable-table, .portable-table tbody, .portable-table tr, .portable-table td { display: block; width: 100%; }
+  .portable-table tr { padding: 10px 0; border-bottom: 1px solid #2a2f3e; }
+  .portable-table td { border: none; padding: 3px 0; }
+  .portable-table td[data-label]::before { content: attr(data-label) ": "; color: #8b8fa3; }
+}
