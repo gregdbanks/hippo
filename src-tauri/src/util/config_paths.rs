@@ -91,6 +91,11 @@ pub fn resolve(home: &Path, path: &Path) -> Option<PathBuf> {
     same_type.then_some(target)
 }
 
+pub fn is_managed(path: &Path) -> bool {
+    let parts: Vec<String> = path.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+    parts.windows(3).any(|w| (w[0] == ".claude" || is_profile_dir(&w[0])) && ((w[1] == "plugins" && w[2] == "cache") || (w[1] == "skills" && w[2] == "synced")))
+}
+
 pub fn is_editable(home: &Path, path: &Path) -> bool {
     resolve(home, path).is_some()
 }

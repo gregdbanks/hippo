@@ -534,6 +534,9 @@ fn config_file(home: &Path, path: &Path) -> Option<ConfigFile> {
             budgets.push(budget::always_loaded_rule(lines));
             (Loading::Always, "No paths: frontmatter, so it loads every session.")
         }
+        Kind::Skill if crate::util::config_paths::is_managed(path) => {
+            (Loading::OnDemand, "Only its name and description load every session. Kept updated by its plugin or sync, so Hippo doesn't hold it to size limits.")
+        }
         Kind::Skill => {
             let listing = format!("{} {}", field("description"), field("when_to_use"));
             budgets.push(budget::skill_lines(lines));
@@ -1345,6 +1348,25 @@ mod tests {
         assert!(!skills.iter().any(|p| p.starts_with(old.to_str().unwrap())));
         assert!(skills.iter().any(|p| p.ends_with("synced/abc_def/morning/SKILL.md")));
         assert_eq!(file(&inv.claude_global, "figma-use/SKILL.md").description, "new");
+    }
+
+    #[test]
+    fn skills_you_do_not_own_are_not_held_to_size_limits() {
+        let h = Home::new();
+        let long = format!("---\nname: x\ndescription: x\n---\n{}", "line\n".repeat(600));
+        h.write(".claude/plugins/cache/official/figma/2.0.0/skills/figma-use/SKILL.md", &long);
+        let install = h.root.join(".claude/plugins/cache/official/figma/2.0.0");
+        h.write(
+            ".claude/plugins/installed_plugins.json",
+            &format!(r#"{{"version":2,"plugins":{{"figma@official":[{{"installPath":"{}","version":"2.0.0"}}]}}}}"#, install.display()),
+        );
+        h.write(".claude/skills/synced/abc_def/morning/SKILL.md", &long);
+        h.write(".claude/skills/mine/SKILL.md", &long);
+        let inv = h.inv();
+        assert!(file(&inv.claude_global, "figma-use/SKILL.md").budgets.is_empty());
+        assert!(file(&inv.claude_global, "morning/SKILL.md").budgets.is_empty());
+        assert!(file(&inv.claude_global, "morning/SKILL.md").loading_note.contains("updated by its plugin"));
+        assert!(!file(&inv.claude_global, "mine/SKILL.md").budgets.is_empty());
     }
 
     #[test]
