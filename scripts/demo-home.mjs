@@ -33,6 +33,7 @@ write('.claude/CLAUDE.md', `# Global rules
 
 - Never work on main. Never commit or push unless asked in that turn.
 - Before committing or opening a PR, always use the \`/writing-prs\` skill.
+- Always squash merge PRs (\`gh pr merge --squash\`).
 
 ## Communication
 
@@ -60,7 +61,7 @@ const skill = (name, description, body) => write(`.claude/skills/${name}/SKILL.m
 skill('browser-testing', 'Use whenever testing anything a user can see in the storefront or mobile app. Covers the dev server, light and dark mode, phone width and what counts as a real repro.',
   '# Browser testing\n\n- Dev server on port 3000.\n- Check light mode, dark mode, desktop and 390px.\n- Compare before and after shots with the `visual-diff` skill.\n- Say what was faked (stubbed responses, injected state).');
 skill('writing-prs', 'Use when writing a commit message, PR description or review reply. Covers tone, length and the pre-commit cleanup.',
-  '# Writing PRs\n\n- Review the full diff first.\n- Run the `browser-testing` skill on anything visual before asking to commit.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.\n- Check the description with `~/notes-tools/lint_notes.py --type pr draft.txt`, then post it with `~/notes-tools/publish_notes.sh`.');
+  '# Writing PRs\n\n- Branch from main as `feature/NW-123-short-name`.\n- Review the full diff first.\n- Run the `browser-testing` skill on anything visual before asking to commit.\n- Strip comments and console logs you added.\n- Plain prose, a few short paragraphs.\n- Check the description with `~/notes-tools/lint_notes.py --type pr draft.txt`, then post it with `~/notes-tools/publish_notes.sh`.');
 write('notes-tools/lint_notes.py', `#!/usr/bin/env python3
 import json, os, sys
 
@@ -73,6 +74,36 @@ for rule in rules['banned']:
 write('notes-tools/lint-rules.json', JSON.stringify({ banned: ['just', 'simply', 'obviously'], maxWords: 80 }, null, 2) + '\n');
 skill('investigating-bugs', 'Use when a bug report says data is missing or wrong. Covers checking the API before the UI and how to state a cause.',
   '# Investigating bugs\n\n1. Call the endpoint and read the real response.\n2. Check dev and prod.\n3. Reproduce in the UI with /browser-testing.\n4. Only say "confirmed" when you traced the cause end to end.');
+skill('reviewing-prs', "Use when reviewing a teammate's pull request. Covers reading the ticket first, checking each acceptance criterion and what not to flag.",
+  '# Reviewing PRs\n\n1. Read the ticket and its acceptance criteria before the diff.\n2. Check each criterion against the code and the screenshots.\n3. Run the `browser-testing` skill on anything visual.\n4. Don\'t flag style the linter already enforces.\n5. Report findings worst first, each with its file and line.');
+
+const standard = (set, name, text) => write(`shared/team-standards/${set}/${name}`, text);
+const scoped = (patterns, body) => `---\npaths:\n${patterns.map(p => `  - "${p}"`).join('\n')}\n---\n\n${body}\n`;
+standard('web-rules', 'git-and-pr.md', '# Git and pull requests\n\n## Branch\n\n- Name: `<TICKET>_snake_case_words`, for example `NW-212_cart_badge_count`.\n- No other prefix (no `feature/`, no `fix/`).\n\n## Pull request\n\n- Title: `<TICKET>: summary`.\n- Never merge; the person who owns the repo merges.\n');
+standard('web-rules', 'code-comments.md', '# Code comments\n\n- Default to no comments. Names and small functions carry the meaning.\n- Only comment a workaround for a library bug, and link the issue.\n');
+standard('web-rules', 'testing.md', scoped(['src/**/__tests__/**', 'src/**/*.test.{ts,tsx}'], '# Testing\n\n- Vitest and React Testing Library.\n- Query by role or label, never by test id.'));
+standard('web-rules', 'react-components.md', scoped(['src/**/*.tsx'], '# React components\n\n- One component per file, props typed with an interface.\n- Loading, empty and error states for anything that fetches.'));
+standard('web-rules', 'styles.md', scoped(['src/**/*.scss'], '# Styles\n\n- Theme variables only, never raw hex colors.\n- Every change gets a dark mode check.'));
+standard('web-rules', 'e2e.md', scoped(['e2e/**', 'playwright.config.ts'], '# End to end tests\n\n- Playwright, one page object per screen.'));
+standard('api-rules', 'db-migrations.md', `# Database migrations
+
+The api-gateway and the order service share one Postgres database, so a bad migration takes both down.
+
+- Every schema change is a new numbered migration in \`migrations/\`. Never edit a migration that has shipped.
+- Each migration has a down step, tested on a copy of production data before release.
+- Add columns as nullable or with a default so old code keeps working during the deploy.
+- Never rename or drop a column in the release that stops using it. Stop using it, ship, then drop it later.
+- Large backfills run in batches of 1,000 rows from a job, never inside the migration.
+- Create indexes on big tables concurrently.
+- Ship the migration, the model change and the API change in one pull request, and list every service that reads the table.
+`);
+standard('api-rules', 'testing.md', '# Testing\n\n- Every route gets an integration test with Jest and supertest, against a fresh test database.\n- Run `npx jest --runInBand` so tests that share the database do not collide.\n- Cover the happy path and one failure for each route.\n');
+standard('api-rules', 'code-comments.md', scoped(['routes/**/*.js', '**/*.sql'], '# Code comments\n\n- Every route handler starts with a one-line comment naming the endpoint.\n- SQL files explain any query that skips an index.'));
+standard('api-rules', 'sql.md', scoped(['**/*.sql'], '# SQL\n\n- Parameterized queries only. Never build SQL by joining strings.'));
+fs.mkdirSync(path.join(root, '.claude/rules'), { recursive: true });
+link('.claude/rules/web-standards', path.join(realRoot, 'shared/team-standards/web-rules'));
+link('.claude/rules/api-standards', path.join(realRoot, 'shared/team-standards/api-rules'));
+
 write('.claude/skills/synced/4f1c2e7a-demo_9b8d6c5e-demo/release-notes/SKILL.md', '---\nname: release-notes\ndescription: Use when drafting release notes or a changelog entry for a Northwind deploy. Covers tone and what to leave out.\n---\n\n# Release notes\n\n- One line per user-visible change.\n- Link the PR, not the ticket.\n');
 
 const pluginRoot = '.claude/plugins/cache/northwind-tools/storybook/1.4.0';
@@ -104,7 +135,7 @@ The Northwind customer web shop. React 18, Vite, TypeScript.
 \`\`\`bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # unit tests
+npm test           # unit tests (Vitest)
 npm run e2e        # Playwright
 \`\`\`
 
