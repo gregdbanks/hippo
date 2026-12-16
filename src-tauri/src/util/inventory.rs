@@ -1027,6 +1027,21 @@ mod tests {
     }
 
     #[test]
+    fn symlinked_rule_folders_name_who_added_them_in_the_linked_repo() {
+        let h = Home::new();
+        h.write("code/team/rules/forms.md", "labels\n");
+        let repo = h.root.join("code/team");
+        for args in [&["init", "-q"][..], &["add", "."], &["commit", "-q", "-m", "Add rules"]] {
+            crate::util::sources::tests::git(&repo, "Mina Okafor", args);
+        }
+        std::fs::create_dir_all(h.root.join(".claude/rules")).unwrap();
+        std::os::unix::fs::symlink(repo.join("rules"), h.root.join(".claude/rules/team")).unwrap();
+        let inv = h.inv();
+        let rule = file(&inv.claude_global, "forms.md");
+        assert_eq!(rule.added_by, Some(AddedBy { author: "Mina Okafor".into(), email: "demo@example.com".into(), repo: "team".into() }));
+    }
+
+    #[test]
     fn inventory_carries_the_local_git_user() {
         let h = Home::new();
         h.write(".gitconfig", "[user]\n\tname = Theo Lindqvist\n\temail = theo@example.com\n");

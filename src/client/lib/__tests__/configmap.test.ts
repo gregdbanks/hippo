@@ -15,6 +15,7 @@ import {
   indexTree,
   isOwn,
   matchesSource,
+  ownerOf,
   openFolders,
   pluginCard,
   readMapView,
@@ -483,5 +484,26 @@ describe('openFolders', () => {
     expect([...next]).toEqual(['~/.claude']);
     expect([...flip(next, '~')].sort()).toEqual(['~', '~/.claude']);
     expect(open.has('~')).toBe(true);
+  });
+});
+
+describe('ownerOf', () => {
+  const me = { name: 'Theo Lindqvist', email: 'theo@example.com' };
+  const teamRule = file(`${home}/.claude/rules/team/forms.md`, { kind: 'rule', addedBy: { author: 'Mina Okafor', email: 'mina@example.com', repo: 'team' } });
+  const ownRule = file(`${home}/.claude/rules/team/mine.md`, { kind: 'rule', addedBy: { author: 'Theo Lindqvist', email: 'theo@example.com', repo: 'team' } });
+
+  it('calls a file yours when it sits in your ~/.claude or you added it', () => {
+    expect(ownerOf(`${home}/.claude/CLAUDE.md`, file(`${home}/.claude/CLAUDE.md`), NO_OVERRIDES, home, me).mine).toBe(true);
+    expect(ownerOf(`${home}/.claude/projects/x/memory/MEMORY.md`, null, NO_OVERRIDES, home, me).mine).toBe(true);
+    expect(ownerOf(ownRule.path, ownRule, NO_OVERRIDES, home, me)).toEqual({ mine: true, label: 'yours', note: 'added by you in team' });
+  });
+
+  it('names whoever else the file came from, even inside your ~/.claude', () => {
+    expect(ownerOf(teamRule.path, teamRule, NO_OVERRIDES, home, me)).toEqual({ mine: false, label: 'Mina Okafor', note: 'added by Mina Okafor in team' });
+    expect(ownerOf(teamRule.path, teamRule, { ...NO_OVERRIDES, sources: { [`${home}/.claude/rules/team`]: 'Team kit' } }, home, me).label).toBe('Team kit');
+  });
+
+  it('calls project instructions the project\'s', () => {
+    expect(ownerOf(`${home}/code/shop/AGENTS.md`, file(`${home}/code/shop/AGENTS.md`), NO_OVERRIDES, home, me)).toEqual({ mine: false, label: 'project', note: 'comes with the project folder' });
   });
 });

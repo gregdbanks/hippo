@@ -104,6 +104,20 @@ export function fileSource(f: ConfigFile, overrides: MapOverrides, home: string,
   return f.addedBy && !isOwn(f, user) ? { label: f.addedBy.author, note: `added by ${f.addedBy.author} in ${f.addedBy.repo}` } : null;
 }
 
+export interface Owner {
+  mine: boolean;
+  label: string;
+  note: string;
+}
+
+export function ownerOf(path: string, f: ConfigFile | null, overrides: MapOverrides, home: string, user: GitUser | null): Owner {
+  const source = f ? fileSource(f, overrides, home, user) : null;
+  if (source) return { mine: false, label: source.label, note: source.note };
+  if (f?.addedBy && isOwn(f, user)) return { mine: true, label: 'yours', note: `added by you in ${f.addedBy.repo}` };
+  if (underPrefix(path, `${home}/.claude`)) return { mine: true, label: 'yours', note: 'in your ~/.claude' };
+  return { mine: false, label: 'project', note: 'comes with the project folder' };
+}
+
 export interface PluginCard {
   name: string;
   marketplace: string;

@@ -39,6 +39,7 @@ impl GitAuthors {
         if self.git_missing {
             return None;
         }
+        let file = &std::fs::canonicalize(file).ok()?;
         let dir = file.parent()?.to_path_buf();
         let root = self.roots.entry(dir.clone()).or_insert_with(|| repo_root(&dir)).clone()?;
         let rel = file.strip_prefix(&root).ok()?.to_path_buf();

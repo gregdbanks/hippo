@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useInventory } from '../hooks/useInventory';
+import { useMapOverrides } from '../hooks/useMapOverrides';
 import { Icon } from '../components/Icons';
 import { HungryHippo, type HippoMood } from '../components/HungryHippo';
+import { ownerOf, type Owner } from '../lib/configmap';
 import { displayPath, editorLink, formatTokens, percentOf } from '../lib/format';
 import type { FileData, Inventory } from '../lib/types';
 import {
@@ -24,6 +26,8 @@ interface Play {
 }
 
 type Selection = { kind: 'rider'; path: string } | { kind: 'menu' };
+
+type OwnerFor = (r: Rider) => Owner;
 
 const STEPS: { title: string; sub: string; text: string }[] = [
   { title: 'All aboard', sub: 'Session start', text: 'Before you type a word, everything that loads every session climbs into the hippo: CLAUDE.md and AGENTS.md files, rules without paths:, the memory index and one line per skill.' },
@@ -131,13 +135,14 @@ function totalAt(sim: Simulation, stage: number) {
   return sim.totals.skill;
 }
 
-function RiderChip({ r, home, index, onPick }: { r: Rider; home: string; index: number; onPick: (s: Selection) => void }) {
+function RiderChip({ r, home, index, owner, onPick }: { r: Rider; home: string; index: number; owner: Owner; onPick: (s: Selection) => void }) {
   const flags = [r.offTopic && 'wrong bus', r.twins.length > 0 && 'twin', r.clashes.length > 0 && `${r.clashes.length} GPS ${r.clashes.length === 1 ? 'fight' : 'fights'}`].filter((f): f is string => Boolean(f));
   const classes = ['sim-chip', `sim-chip-${r.role}`, r.aboard ? '' : 'sim-chip-out', r.offTopic ? 'sim-chip-tourist' : ''].filter(Boolean).join(' ');
   return (
     <button type="button" className={classes} style={{ '--i': index } as CSSProperties} onClick={() => onPick({ kind: 'rider', path: r.path })} title={displayPath(home, r.path)}>
       <Icon name={ROLE_ICON[r.role]} />
       <span className="sim-chip-name">{r.name}</span>
+      <span className={owner.mine ? 'sim-owner sim-owner-mine' : 'sim-owner'} title={owner.note}>{owner.label}</span>
       <span className="sim-chip-meta">{words(r.words)} words · {formatTokens(r.tokens)}</span>
       {flags.map(f => <span key={f} className="sim-flag">{f}</span>)}
     </button>
@@ -248,18 +253,22 @@ function SectionHead({ n, title, sub }: { n: number; title: string; sub: string 
   );
 }
 
-function Boarding({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => void }) {
+function Boarding({ sim, ownerFor, onPick }: { sim: Simulation; ownerFor: OwnerFor; onPick: (s: Selection) => void }) {
   const start = sim.riders.filter(r => r.stage === 'start');
   const tourists = start.filter(r => r.offTopic);
+  const owners = start.map(ownerFor);
+  const mine = owners.filter(o => o.mine).length;
+  const project = owners.filter(o => !o.mine && o.label === 'project').length;
   return (
     <section className="sim-section">
       <SectionHead n={1} title="All aboard" sub="Session start. Nothing typed yet." />
       <p className="sim-lead">
         <b>{start.length}</b> passengers board before you say a word, plus a menu of <b>{sim.menu.items.length}</b> skills: <b>{sim.totals.start.words.toLocaleString()}</b> words, <b>{formatTokens(sim.totals.start.tokens)}</b> tokens.
+        {' '}<b>{mine}</b> {mine === 1 ? 'is yours' : 'are yours'}, <b>{start.length - mine - project}</b> came from someone else and <b>{project}</b> {project === 1 ? 'comes' : 'come'} with the project.
         {tourists.length > 0 && <> <span className="text-over">{tourists.length} of them {tourists.length === 1 ? 'is a tourist' : 'are tourists'}</span> with no business in this session.</>}
       </p>
       <div className="sim-chips">
-        {start.map((r, i) => <RiderChip key={r.path} r={r} home={sim.home} index={i} onPick={onPick} />)}
+        {start.map((r, i) => <RiderChip key={r.path} r={r} home={sim.home} index={i} owner={ownerFor(r)} onPick={onPick} />)}
         {sim.menu.items.length > 0 && (
           <button type="button" className="sim-chip sim-chip-menu" style={{ '--i': start.length } as CSSProperties} onClick={() => onPick({ kind: 'menu' })}>
             <Icon name="scroll" />
@@ -286,7 +295,7 @@ function Order({ sim }: { sim: Simulation }) {
   );
 }
 
-function Bouncer({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => void }) {
+function Bouncer({ sim, ownerFor, onPick }: { sim: Simulation; ownerFor: OwnerFor; onPick: (s: Selection) => void }) {
   const scoped = sim.riders.filter(r => r.stage === 'touch');
   const inside = scoped.filter(r => r.aboard);
   const outside = scoped.filter(r => !r.aboard);
@@ -305,7 +314,7 @@ function Bouncer({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => v
           {inside.length === 0 && <p className="muted small">Nobody matched.</p>}
           {inside.map((r, i) => (
             <div key={r.path} className="sim-club-row">
-              <RiderChip r={r} home={sim.home} index={i} onPick={onPick} />
+              <RiderChip r={r} home={sim.home} index={i} owner={ownerFor(r)} onPick={onPick} />
               {r.match && <span className="sim-why-in"><code>{r.match.pattern}</code> matches <code>{r.match.file}</code></span>}
             </div>
           ))}
@@ -316,7 +325,7 @@ function Bouncer({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => v
           {outside.length === 0 && <p className="muted small">Nobody waiting.</p>}
           {outside.map((r, i) => (
             <div key={r.path} className="sim-club-row">
-              <RiderChip r={r} home={sim.home} index={i} onPick={onPick} />
+              <RiderChip r={r} home={sim.home} index={i} owner={ownerFor(r)} onPick={onPick} />
               <span className="sim-why-out">{r.patterns.length ? r.patterns.map(p => <code key={p}>{p}</code>) : 'no paths: list'}</span>
             </div>
           ))}
@@ -326,7 +335,7 @@ function Bouncer({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => v
   );
 }
 
-function Kitchen({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => void }) {
+function Kitchen({ sim, ownerFor, onPick }: { sim: Simulation; ownerFor: OwnerFor; onPick: (s: Selection) => void }) {
   const served = sim.riders.find(r => r.stage === 'skill') ?? null;
   return (
     <section className="sim-section">
@@ -343,7 +352,7 @@ function Kitchen({ sim, onPick }: { sim: Simulation; onPick: (s: Selection) => v
           {served ? (
             <>
               <p className="sim-lead">Order up: the whole recipe lands on the plate and stays for the rest of the session.</p>
-              <RiderChip r={served} home={sim.home} index={0} onPick={onPick} />
+              <RiderChip r={served} home={sim.home} index={0} owner={ownerFor(served)} onPick={onPick} />
               <p className="muted small">+{formatTokens(served.tokens)} tokens on top of its one-line menu entry.</p>
             </>
           ) : <p className="muted">Pick a skill above to see one get cooked.</p>}
@@ -502,7 +511,7 @@ function Inspection({ sim, baseline, previous, onPick, onUseScenario }: { sim: S
   );
 }
 
-function Inspector({ selection, sim, onClose }: { selection: Selection; sim: Simulation; onClose: () => void }) {
+function Inspector({ selection, sim, ownerFor, onClose }: { selection: Selection; sim: Simulation; ownerFor: OwnerFor; onClose: () => void }) {
   const r = selection.kind === 'rider' ? sim.riders.find(x => x.path === selection.path) ?? null : null;
   const topics = r ? sim.clashes.filter(c => r.clashes.includes(c.id)).map(c => c.topic) : [];
   return (
@@ -516,6 +525,7 @@ function Inspector({ selection, sim, onClose }: { selection: Selection; sim: Sim
           <p className="sim-inspector-blurb">{blurb(r)}</p>
           <dl>
             <dt>Kind</dt><dd>{ROLE_LABEL[r.role]}</dd>
+            <dt>Whose</dt><dd>{ownerFor(r).mine ? 'Yours' : ownerFor(r).label}, {ownerFor(r).note}</dd>
             <dt>Loads</dt><dd>{WHEN[r.stage]}{r.aboard ? '' : ', but not in this scenario'}</dd>
             <dt>Why</dt><dd>{r.why}</dd>
             <dt>Size</dt><dd>{words(r.words)} words, {formatTokens(r.tokens)} tokens</dd>
@@ -561,6 +571,7 @@ function Intro() {
 
 export default function SimulatorPage() {
   const { data, loading, error } = useInventory();
+  const [overrides] = useMapOverrides();
   const [saved] = useState<Scenario | null>(() => (readSummary(LAST_KEY) ?? readSummary(BASELINE_KEY))?.scenario ?? null);
   const [draft, setDraft] = useState<Scenario | null>(null);
   const [touchedText, setTouchedText] = useState<string | null>(null);
@@ -584,6 +595,7 @@ export default function SimulatorPage() {
   const skills = skillNames(scenario.root);
   const text = touchedText ?? scenario.touched.join('\n');
   const sim = play?.sim ?? null;
+  const ownerFor: OwnerFor = r => ownerOf(r.path, r.file, overrides, data.home, data.gitUser);
 
   const chooseProject = (root: string) => {
     const options = skillNames(root);
@@ -676,14 +688,14 @@ export default function SimulatorPage() {
         <div key={play.id} className="sim-run">
           <StageRail stage={stage} />
           <Hero sim={sim} stage={stage} />
-          {stage >= 1 && <Boarding sim={sim} onPick={setSelection} />}
+          {stage >= 1 && <Boarding sim={sim} ownerFor={ownerFor} onPick={setSelection} />}
           {stage >= 2 && <Order sim={sim} />}
-          {stage >= 3 && <Bouncer sim={sim} onPick={setSelection} />}
-          {stage >= 4 && <Kitchen sim={sim} onPick={setSelection} />}
+          {stage >= 3 && <Bouncer sim={sim} ownerFor={ownerFor} onPick={setSelection} />}
+          {stage >= 4 && <Kitchen sim={sim} ownerFor={ownerFor} onPick={setSelection} />}
           {stage >= DONE && <Inspection sim={sim} baseline={baseline} previous={previous} onPick={setSelection} onUseScenario={applyScenario} />}
         </div>
       )}
-      {sim && selection && <Inspector selection={selection} sim={sim} onClose={() => setSelection(null)} />}
+      {sim && selection && <Inspector selection={selection} sim={sim} ownerFor={ownerFor} onClose={() => setSelection(null)} />}
     </>
   );
 }
