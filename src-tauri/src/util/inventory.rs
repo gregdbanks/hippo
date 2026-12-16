@@ -1225,6 +1225,24 @@ mod tests {
     }
 
     #[test]
+    fn symlinked_rule_folders_load_in_every_project_by_their_own_frontmatter() {
+        let h = Home::new();
+        h.write("standards/api/.claude/rules/migrations.md", "# Migrations\n");
+        h.write("standards/api/.claude/rules/csharp.md", "---\npaths:\n  - \"**/*.cs\"\n---\nC# only\n");
+        h.write("code/shop/CLAUDE.md", "# shop\n");
+        fs::create_dir_all(h.root.join(".claude/rules")).unwrap();
+        std::os::unix::fs::symlink(h.root.join("standards/api/.claude/rules"), h.root.join(".claude/rules/api")).unwrap();
+        let inv = h.inv();
+
+        assert_eq!(file(&inv.claude_global, "rules/api/migrations.md").loading, Loading::Always);
+        assert_eq!(file(&inv.claude_global, "rules/api/csharp.md").loading, Loading::Scoped);
+        let shop = h.project("code/shop");
+        let loaded = |name: &str| shop.claude_session.items.iter().any(|i| i.path.ends_with(name));
+        assert!(loaded(".claude/rules/api/migrations.md"));
+        assert!(!loaded("csharp.md"));
+    }
+
+    #[test]
     fn special_or_oversized_files_named_like_config_are_skipped_not_read() {
         let h = Home::new();
         h.write("app/AGENTS.md", "# ok\n");
