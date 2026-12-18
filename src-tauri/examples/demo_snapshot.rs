@@ -17,6 +17,9 @@ fn main() {
     let runs = app_lib::util::workflow_runs::list(&projects);
     let run_details: Vec<_> = runs.iter().filter_map(|r| app_lib::util::workflow_runs::get(&projects, &r.run_id).ok()).collect();
     let skill_usage = app_lib::util::skill_usage::scan_all(&home);
-    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details, "skillUsage": skill_usage });
+    let profile_roots: Vec<String> = inventory.profiles.iter().map(|p| p.root.clone()).collect();
+    let mcp_files: Vec<String> = inventory.claude_global.iter().chain(inventory.projects.iter().flat_map(|p| p.files.iter())).filter(|f| f.path.ends_with("/.mcp.json")).map(|f| f.path.clone()).collect();
+    let mcp_servers = app_lib::util::mcp_servers::list(&home, &profile_roots, &mcp_files);
+    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details, "skillUsage": skill_usage, "mcpServers": mcp_servers });
     println!("{}", serde_json::to_string(&snapshot).expect("json"));
 }

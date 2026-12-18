@@ -2,6 +2,7 @@ pub mod alerts;
 pub mod files;
 pub mod guides;
 pub mod inventory;
+pub mod mcp_servers;
 pub mod memories;
 pub mod message_writer;
 pub mod overrides;

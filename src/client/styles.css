@@ -1446,3 +1446,8 @@ body {
   .sim-run *, .sim-intro * { animation: none !important; transition: none !important; }
   .sim-flier { display: none; }
 }
+.ontology-skill { border: 1px solid #2a2f3e; border-radius: 8px; background: #1a1f2e; padding: 14px 16px; margin-bottom: 12px; }
+.ontology-skill h3 { margin: 0 0 8px; font-size: 16px; }
+.ontology-skill p { margin: 0 0 6px; }
+.ontology-list { margin: 6px 0 0; padding-left: 18px; }
+.ontology-list li { margin: 4px 0; word-break: break-word; }

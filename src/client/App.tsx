@@ -11,6 +11,7 @@ import SearchPage from './pages/SearchPage';
 import GuidesPage from './pages/GuidesPage';
 import ConceptsPage from './pages/ConceptsPage';
 import PortablePage from './pages/PortablePage';
+import OntologyPage from './pages/OntologyPage';
 import hippoLogo from './hippo-logo.svg';
 import MapPage from './pages/MapPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -49,6 +50,7 @@ export default function App() {
           <div className="section-label">Help</div>
           <NavLink to="/concepts" className={navClass}>Concepts</NavLink>
           <NavLink to="/portable" className={navClass}>Take it elsewhere</NavLink>
+          <NavLink to="/ontology" className={navClass}>Ontology</NavLink>
           <NavLink to="/guides" className={navClass}>Guides</NavLink>
           <NavLink to="/help" className={navClass}>How it works</NavLink>
         </nav>
@@ -68,6 +70,7 @@ export default function App() {
           <Route path="/memories/:slug" element={<MemoryBrowser />} />
           <Route path="/concepts" element={<ConceptsPage />} />
           <Route path="/portable" element={<PortablePage />} />
+          <Route path="/ontology" element={<OntologyPage />} />
           <Route path="/guides" element={<GuidesPage />} />
           <Route path="/help" element={<HelpPage />} />
         </Routes>

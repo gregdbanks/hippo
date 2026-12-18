@@ -6,6 +6,7 @@ pub mod guides;
 pub mod history;
 pub mod inventory;
 pub mod memory;
+pub mod mcp_servers;
 pub mod message_writer;
 pub mod overrides;
 pub mod paths;

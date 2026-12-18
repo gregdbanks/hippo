@@ -74,6 +74,11 @@ for rule in rules['banned']:
 write('notes-tools/lint-rules.json', JSON.stringify({ banned: ['just', 'simply', 'obviously'], maxWords: 80 }, null, 2) + '\n');
 skill('investigating-bugs', 'Use when a bug report says data is missing or wrong. Covers checking the API before the UI and how to state a cause.',
   '# Investigating bugs\n\n1. Call the endpoint and read the real response.\n2. Check dev and prod.\n3. Reproduce in the UI with /browser-testing.\n4. Only say "confirmed" when you traced the cause end to end.');
+write('.claude.json', JSON.stringify({ mcpServers: { 'northwind-ontology': { command: 'npx', args: ['-y', '@northwind/ontology-mcp'] } } }, null, 2) + '\n');
+skill('shop-ontology', 'Use when a question names a store term (order status, refund, stock level) and you need the endpoint and field that answer it.',
+  '# Shop ontology\n\nTerm to the GET that answers it. Read only.\n\n## Order status (checked 2026-12-14)\n\n- `/orders` field `status`: placed, packed, shipped, cancelled.\n- Cancelled is final.\n\n## Refund (checked 2026-12-10)\n\n- `/refunds` field `state`.\n- A refund over 30 days old needs a manager.\n\n## Stock level\n\n- `/inventory` field `onHand`, per warehouse.');
+skill('support-tickets', 'Use whenever a support ticket is pasted. Runs every investigation the same way: parse the ticket, check the data, check the app, give a verdict, draft the reply.',
+  '# Support tickets\n\n## 1. Parse the ticket\n\nReporter, screen, order IDs, dates, expected and seen.\n\n## 2. Data check\n\n- Ontology connected: call `check_answerable` first. Low coverage means the data may not track it.\n- Not connected: say so, look terms up in the `shop-ontology` skill, then check the orders API with GETs.\n\n## 3. App check\n\nReproduce with the `browser-testing` skill.\n\n## 4. Reply\n\nDraft it with the `writing-prs` tone rules. Never send it.');
 skill('reviewing-prs', "Use when reviewing a teammate's pull request. Covers reading the ticket first, checking each acceptance criterion and what not to flag.",
   '# Reviewing PRs\n\n1. Read the ticket and its acceptance criteria before the diff.\n2. Check each criterion against the code and the screenshots.\n3. Run the `browser-testing` skill on anything visual.\n4. Don\'t flag style the linter already enforces.\n5. Report findings worst first, each with its file and line.');
 

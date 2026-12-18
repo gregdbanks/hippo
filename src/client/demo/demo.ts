@@ -32,6 +32,7 @@ interface Snapshot {
   workflowRuns: DemoRun[];
   workflowRunDetails: DemoRunDetail[];
   skillUsage: unknown[];
+  mcpServers: unknown[];
 }
 
 const snapshot: Snapshot = await (await fetch('./snapshot.json')).json();
@@ -139,6 +140,8 @@ mockIPC((cmd, args) => {
       return snapshot.workflowRuns.slice();
     case 'skill_usage':
       return snapshot.skillUsage.slice();
+    case 'mcp_servers':
+      return snapshot.mcpServers.slice();
     case 'get_workflow_run': {
       const run = snapshot.workflowRunDetails.find(r => r.summary.runId === a.runId);
       if (!run) throw new Error("That run doesn't exist.");
