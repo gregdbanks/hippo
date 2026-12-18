@@ -7,5 +7,6 @@ pub mod memories;
 pub mod message_writer;
 pub mod overrides;
 pub mod search;
+pub mod skill_files;
 pub mod skill_usage;
 pub mod workflows;

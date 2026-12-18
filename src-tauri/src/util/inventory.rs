@@ -527,6 +527,7 @@ fn config_file(home: &Path, path: &Path) -> Option<ConfigFile> {
             budgets.push(budget::instructions(lines));
             (Loading::Always, "Loads every session started in this folder or below it.")
         }
+        Kind::SkillFile => (Loading::OnDemand, "Supporting file in a skill folder. Loads only when the skill reads it."),
         Kind::Rule if fm.contains_key("paths") => {
             (Loading::Scoped, "Loads only when Claude works with files matching its paths.")
         }

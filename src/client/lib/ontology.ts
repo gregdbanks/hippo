@@ -69,24 +69,4 @@ export function ontologyUses(refs: OntologyRef[], usage: Map<string, SkillUsage>
   return [...bySkill.values()].sort((a, b) => a.skill.name.localeCompare(b.skill.name));
 }
 
-export interface OntologyTerm {
-  term: string;
-  checked: string | null;
-  facts: number;
-  line: number;
-}
-
-const TERM = /^##\s+(.*?)(?:\s+\(checked (\d{4}-\d{2}-\d{2})\))?\s*$/;
-
 export const ontologySkill = (skills: SkillInfo[]): SkillInfo | null => skills.find(s => ONTOLOGY_NAME.test(s.name)) ?? null;
-
-export function ontologyTerms(text: string): OntologyTerm[] {
-  const lines = text.split(/\r?\n/);
-  const terms: OntologyTerm[] = [];
-  for (let i = bodyStart(lines); i < lines.length; i += 1) {
-    const m = TERM.exec(lines[i]);
-    if (m) terms.push({ term: m[1], checked: m[2] ?? null, facts: 0, line: i + 1 });
-    else if (terms.length > 0 && /^\s*-\s/.test(lines[i])) terms[terms.length - 1].facts += 1;
-  }
-  return terms;
-}

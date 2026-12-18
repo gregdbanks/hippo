@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useInventory } from '../hooks/useInventory';
 import { useSkillUsage } from '../hooks/useSkillUsage';
 import { skillInfos } from '../lib/configmap';
 import { usageByPath, usageLine } from '../lib/usage';
-import { connection, ontologyRefs, ontologySkill, ontologyTerms, ontologyUses, type McpServer } from '../lib/ontology';
+import { connection, ontologyRefs, ontologySkill, ontologyUses, type McpServer } from '../lib/ontology';
+import { buildBook, type Book } from '../lib/ontologyBook';
+import OntologyBook from '../components/OntologyBook';
 import { displayPath } from '../lib/format';
 import type { FileData, Inventory } from '../lib/types';
 
@@ -32,6 +34,17 @@ function loadOntology(inv: Inventory | null, set: (loaded: Loaded) => void): () 
   return () => { live = false; };
 }
 
+function loadBook(skillPath: string | null, set: (book: Book | null) => void): () => void {
+  let live = true;
+  if (skillPath) {
+    invoke<string[]>('skill_files', { skillPath })
+      .then(paths => readAll(paths.filter(p => p.includes('/terms/'))))
+      .then(contents => { if (live) set(buildBook(Object.entries(contents).map(([path, text]) => ({ path, text })))); })
+      .catch(() => { if (live) set(null); });
+  }
+  return () => { live = false; };
+}
+
 const editLink = (path: string, line?: number): string => `/edit?path=${encodeURIComponent(path)}${line ? `&line=${line}` : ''}`;
 
 const where = (home: string, s: McpServer): string => displayPath(home, s.project ? `${s.project}/${s.source.split('/').pop()}` : s.source);
@@ -46,7 +59,11 @@ export default function OntologyPage() {
   const skills = useMemo(() => (data ? skillInfos(data) : []), [data]);
   const status = useMemo(() => (loaded ? connection(loaded.servers) : null), [loaded]);
   const own = useMemo(() => ontologySkill(skills), [skills]);
-  const terms = useMemo(() => (own && loaded?.contents[own.file.path] ? ontologyTerms(loaded.contents[own.file.path]) : []), [own, loaded]);
+  const [book, setBook] = useState<Book | null>(null);
+  useEffect(() => loadBook(own?.file.path ?? null, setBook), [own?.file.path]);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'status' || !own ? 'status' : 'book';
+  const openTerm = (slug: string) => setParams({ term: slug });
   const uses = useMemo(
     () => (loaded ? ontologyUses(ontologyRefs(skills, loaded.contents), usageByPath(events, skills)) : []),
     [loaded, skills, events],
@@ -61,9 +78,20 @@ export default function OntologyPage() {
       <div className="section-head">
         <div>
           <h1>Ontology</h1>
-          <p className="page-subtitle">A data ontology maps business terms to tables, so a skill can ask what the data can answer before it queries anything. This page shows whether one is connected, which skills use it and when they run.</p>
+          <p className="page-subtitle">A data ontology maps business terms to where they live in the data, so a skill can tell what the data can answer before it queries anything. Read it as a book, or check what's connected and which skills use it.</p>
         </div>
       </div>
+
+      {own && (
+        <div className="onto-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'book'} className={tab === 'book' ? 'active' : ''} onClick={() => setParams({})}>Book</button>
+          <button type="button" role="tab" aria-selected={tab === 'status'} className={tab === 'status' ? 'active' : ''} onClick={() => setParams({ tab: 'status' })}>Status</button>
+        </div>
+      )}
+
+      {tab === 'book' && (book ? <OntologyBook book={book} slug={params.get('term') ?? ''} onOpen={openTerm} /> : <div className="loading">Opening the {own?.name} skill...</div>)}
+
+      {tab === 'status' && (<>
 
       <div className="summary-grid">
         <div className="summary-card">
@@ -73,7 +101,7 @@ export default function OntologyPage() {
         </div>
         <div className="summary-card">
           <div className="label">Terms</div>
-          <div className="value">{terms.length}</div>
+          <div className="value">{book?.reading.length ?? 0}</div>
           <div className="detail">{own ? `In the ${own.name} skill.` : 'No skill named for an ontology yet.'}</div>
         </div>
         <div className="summary-card">
@@ -101,25 +129,6 @@ export default function OntologyPage() {
       )}
       <p className="muted">Matched by server name. Hippo reads server names only, never their settings.</p>
 
-      <h2>Terms</h2>
-      {own ? (
-        <>
-          <p className="muted">From <Link className="clickable" to={editLink(own.file.path)}>{own.name}</Link>. Each term is a heading in that skill; edit it there.</p>
-          <table className="data-table ontology-terms">
-            <thead><tr><th>Term</th><th>Facts</th><th>Last checked</th></tr></thead>
-            <tbody>
-              {terms.map(t => (
-                <tr key={t.line}>
-                  <td><Link className="clickable" to={editLink(own.file.path, t.line)}>{t.term}</Link></td>
-                  <td>{t.facts}</td>
-                  <td className="muted">{t.checked ?? 'Not dated'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      ) : <p className="muted">No skill named for an ontology yet. A skill named like data-ontology, with one heading per term, shows up here.</p>}
-
       <h2>Skills that use it</h2>
       {uses.length === 0 ? <p className="muted">No skill mentions an ontology yet.</p> : uses.map(use => (
         <div key={use.skill.file.path} className="ontology-skill">
@@ -136,6 +145,7 @@ export default function OntologyPage() {
           </ul>
         </div>
       ))}
+      </>)}
     </>
   );
 }

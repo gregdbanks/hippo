@@ -10,7 +10,8 @@ export type Kind =
   | 'command'
   | 'outputStyle'
   | 'workflow'
-  | 'mcp';
+  | 'mcp'
+  | 'skillFile';
 export type Loading =
   | 'always'
   | 'scoped'

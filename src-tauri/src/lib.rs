@@ -105,6 +105,7 @@ pub fn run() {
             commands::search::search_configs,
             commands::skill_usage::skill_usage,
             commands::mcp_servers::mcp_servers,
+            commands::skill_files::skill_files,
             commands::guides::list_guides,
             commands::guides::read_guide,
             commands::message_writer::message_writer_status,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConfigFile } from '../types';
 import type { SkillInfo } from '../configmap';
 import type { SkillUsage } from '../usage';
-import { connection, ontologyRefs, ontologySkill, ontologyTerms, ontologyUses, type McpServer } from '../ontology';
+import { connection, ontologyRefs, ontologySkill, ontologyUses, type McpServer } from '../ontology';
 
 function info(name: string, description = ''): SkillInfo {
   const file: ConfigFile = { path: `/h/.claude/skills/${name}/SKILL.md`, name, kind: 'skill', loading: 'onDemand', loadingNote: '', description, lines: 10, bytes: 100, tokens: 30, modified: '', budgets: [], issues: [], linkTarget: null, addedBy: null, references: [], uses: [] };
@@ -65,15 +65,5 @@ describe('ontologySkill', () => {
     const own = info('shop-ontology');
     expect(ontologySkill([tickets, own, deploy])).toBe(own);
     expect(ontologySkill([tickets, deploy])).toBeNull();
-  });
-});
-
-describe('ontologyTerms', () => {
-  it('lists each second level heading as a term with its checked date and bullet count', () => {
-    const text = '---\nname: shop-ontology\n---\n\n# Shop ontology\n\nIntro.\n\n## Order status (checked 2026-12-16)\n\n- `/orders` field `status`.\n- Cancelled is final.\n\n## Refund\n\n- `/refunds`.\n';
-    expect(ontologyTerms(text)).toEqual([
-      { term: 'Order status', checked: '2026-12-16', facts: 2, line: 9 },
-      { term: 'Refund', checked: null, facts: 1, line: 14 },
-    ]);
   });
 });

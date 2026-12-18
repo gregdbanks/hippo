@@ -20,6 +20,15 @@ fn main() {
     let profile_roots: Vec<String> = inventory.profiles.iter().map(|p| p.root.clone()).collect();
     let mcp_files: Vec<String> = inventory.claude_global.iter().chain(inventory.projects.iter().flat_map(|p| p.files.iter())).filter(|f| f.path.ends_with("/.mcp.json")).map(|f| f.path.clone()).collect();
     let mcp_servers = app_lib::util::mcp_servers::list(&home, &profile_roots, &mcp_files);
-    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details, "skillUsage": skill_usage, "mcpServers": mcp_servers });
+    let mut contents = contents;
+    let mut skill_files = serde_json::Map::new();
+    for skill in inventory.claude_global.iter().chain(inventory.projects.iter().flat_map(|p| p.files.iter())).chain(inventory.profiles.iter().flat_map(|p| p.files.iter())).filter(|f| f.path.ends_with("/SKILL.md")) {
+        let files = app_lib::util::skill_files::list(&home, std::path::Path::new(&skill.path));
+        for f in &files {
+            if let Ok(text) = std::fs::read_to_string(f) { contents.insert(f.clone(), serde_json::Value::String(text)); }
+        }
+        if !files.is_empty() { skill_files.insert(skill.path.clone(), serde_json::json!(files)); }
+    }
+    let snapshot = serde_json::json!({ "inventory": inventory, "contents": contents, "alerts": alerts, "workflowRuns": runs, "workflowRunDetails": run_details, "skillUsage": skill_usage, "mcpServers": mcp_servers, "skillFiles": skill_files });
     println!("{}", serde_json::to_string(&snapshot).expect("json"));
 }

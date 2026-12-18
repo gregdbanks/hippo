@@ -1451,3 +1451,55 @@ body {
 .ontology-skill p { margin: 0 0 6px; }
 .ontology-list { margin: 6px 0 0; padding-left: 18px; }
 .ontology-list li { margin: 4px 0; word-break: break-word; }
+.onto-tabs { display: flex; gap: 6px; margin: 4px 0 18px; }
+.onto-tabs button { background: none; border: 1px solid #2a2f3e; color: #c9cdd8; border-radius: 999px; padding: 4px 14px; font-size: 14px; width: auto; margin: 0; }
+.onto-tabs button.active { background: #1f2a44; border-color: #3b82f6; color: #fff; }
+.onto-book { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+.onto-toc { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto; border: 1px solid #2a2f3e; border-radius: 8px; background: #161b27; padding: 10px; }
+.onto-toc input[type="search"] { margin: 0 0 10px; font-size: 14px; padding: 6px 10px 6px 2.4rem; height: auto; }
+.onto-toc ul { list-style: none; margin: 2px 0 8px; padding: 0 0 0 18px; }
+.onto-toc li { margin: 0; list-style: none; }
+.onto-toc li::marker { content: none; }
+.onto-toc li button, .onto-hits button { background: none; border: none; color: #aeb4c2; text-align: left; padding: 3px 6px; font-size: 13px; width: 100%; margin: 0; border-radius: 4px; }
+.onto-toc li button:hover, .onto-hits button:hover { background: #1f2533; color: #fff; }
+.onto-toc li button.active { background: #1f2a44; color: #fff; }
+.onto-toc-title { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; color: #e4e7ee; text-align: left; font-weight: 600; font-size: 14px; padding: 6px 4px; margin: 0; }
+.onto-toc-audience { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8b8fa3; margin: 12px 4px 4px; }
+.onto-toc-chapter:first-of-type .onto-toc-audience { margin-top: 2px; }
+.onto-hits { padding-left: 0 !important; }
+.onto-page { border: 1px solid #2a2f3e; border-radius: 10px; background: #161b27; padding: 22px 26px; min-width: 0; }
+.onto-page h2 { margin: 4px 0 6px; font-size: 28px; }
+.onto-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #8b8fa3; }
+.onto-definition { font-size: 17px; line-height: 1.55; margin: 10px 0 14px; }
+.onto-section { margin-top: 18px; }
+.onto-section h3 { font-size: 15px; text-transform: uppercase; letter-spacing: .05em; color: #8b8fa3; margin: 0 0 6px; }
+.onto-map { margin: 6px 0 4px; }
+.onto-map svg { width: 100%; height: auto; display: block; }
+.onto-edge { stroke: #3a4154; stroke-width: 1.5; }
+.onto-edge-label { fill: #8b8fa3; font-size: 11px; }
+.onto-node { cursor: pointer; }
+.onto-node rect { stroke: #0e121b; stroke-width: 2; opacity: .92; }
+.onto-node:hover rect, .onto-node:focus rect { opacity: 1; stroke: #fff; }
+.onto-node text { fill: #fff; font-size: 12px; pointer-events: none; }
+.onto-node-center { cursor: default; }
+.onto-node-center text { font-size: 14px; font-weight: 600; }
+.onto-more { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
+.onto-chip { background: #1f2533; border: 1px solid #2a2f3e; color: #c9cdd8; border-radius: 999px; padding: 2px 10px; font-size: 12px; width: auto; margin: 0; }
+.onto-foot { margin-top: 20px; font-size: 13px; }
+.onto-pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.onto-pager .btn { width: auto; margin: 0; }
+.onto-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.onto-ch-0 { fill: #2563eb; background: #2563eb; }
+.onto-ch-1 { fill: #059669; background: #059669; }
+.onto-ch-2 { fill: #d97706; background: #d97706; }
+.onto-ch-3 { fill: #7c3aed; background: #7c3aed; }
+.onto-ch-4 { fill: #db2777; background: #db2777; }
+.onto-ch-5 { fill: #0891b2; background: #0891b2; }
+.onto-ch-6 { fill: #65a30d; background: #65a30d; }
+.onto-ch-7 { fill: #475569; background: #475569; }
+.onto-ch-8 { fill: #b45309; background: #b45309; }
+@media (max-width: 760px) {
+  .onto-book { grid-template-columns: 1fr; }
+  .onto-toc { position: static; max-height: 260px; }
+  .onto-page { padding: 16px; }
+}

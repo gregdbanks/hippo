@@ -21,6 +21,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   outputStyle: 'Output style',
   workflow: 'Workflow',
   mcp: 'MCP servers',
+  skillFile: 'Skill file',
 };
 
 const LEVEL_RANK: Record<Level, number> = { ok: 0, warn: 1, over: 2 };

@@ -7,6 +7,7 @@ pub enum Kind {
     Instructions,
     Rule,
     Skill,
+    SkillFile,
     Settings,
     MemoryIndex,
     Memory,
@@ -47,6 +48,7 @@ pub fn classify(home: &Path, path: &Path) -> Option<Kind> {
             Some("rules") if n > i + 2 && name.ends_with(".md") => return Some(Kind::Rule),
             Some("skills") if n == i + 4 && name == "SKILL.md" => return Some(Kind::Skill),
             Some("skills") if n == i + 6 && parts[i + 2] == "synced" && name == "SKILL.md" => return Some(Kind::Skill),
+            Some("skills") if n > i + 3 && parts[i + 2] != "synced" && name.ends_with(".md") => return Some(Kind::SkillFile),
             Some("plugins") if n == i + 9 && parts[i + 2] == "cache" && parts[i + 6] == "skills" && name == "SKILL.md" => {
                 return Some(Kind::Skill)
             }
@@ -132,6 +134,19 @@ mod tests {
     }
 
     #[test]
+    fn markdown_inside_a_personal_or_project_skill_folder_is_a_skill_file() {
+        assert_eq!(class("/Users/someone/.claude/skills/glossary/terms/02-products/pump.md"), Some(Kind::SkillFile));
+        assert_eq!(class("/Users/someone/.claude/skills/glossary/reference.md"), Some(Kind::SkillFile));
+        assert_eq!(class("/Users/someone/.claude-work/skills/glossary/terms/pump.md"), Some(Kind::SkillFile));
+        assert_eq!(class("/Users/someone/code/app/.claude/skills/router/notes.md"), Some(Kind::SkillFile));
+        assert_eq!(class("/Users/someone/.claude/skills/glossary/SKILL.md"), Some(Kind::Skill));
+        assert_eq!(class("/Users/someone/.claude/skills/glossary/terms/pump.txt"), None);
+        assert_eq!(class("/Users/someone/.claude/skills/notes.md"), None);
+        assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/morning/notes.md"), None);
+        assert_eq!(class("/Users/someone/.claude/skills/glossary/node_modules/x/readme.md"), None);
+    }
+
+    #[test]
     fn plugin_and_synced_skills_are_claude_skills() {
         assert_eq!(class("/Users/someone/.claude/plugins/cache/official/figma/2.2.211/skills/figma-use/SKILL.md"), Some(Kind::Skill));
         assert_eq!(class("/Users/someone/.claude/skills/synced/abc_def/morning/SKILL.md"), Some(Kind::Skill));
@@ -203,7 +218,6 @@ mod tests {
     #[test]
     fn everything_else_is_not_config() {
         assert_eq!(class("/Users/someone/code/app/README.md"), None);
-        assert_eq!(class("/Users/someone/code/app/.claude/skills/router/notes.md"), None);
         assert_eq!(class("/Users/someone/code/app/.claude/skills/SKILL.md"), None);
         assert_eq!(class("/Users/someone/.cursor/skills-cursor/review/SKILL.md"), None);
         assert_eq!(class("/Users/someone/code/app/.claude/rules/notes.txt"), None);

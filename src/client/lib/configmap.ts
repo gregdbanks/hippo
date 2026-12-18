@@ -473,6 +473,7 @@ export const KIND_WHAT: Record<Kind, string> = {
   outputStyle: 'Changes how Claude responds. Only the style picked in settings is active.',
   workflow: 'A script that runs several subagents in sequence or in parallel. Your code decides the order.',
   mcp: 'MCP servers for this project: extra tools Claude Code starts and Claude can call.',
+  skillFile: 'A supporting file inside a skill folder. Loads only when the skill reads it.',
 };
 
 export const KIND_ICON: Record<Kind, IconName> = {
@@ -488,6 +489,7 @@ export const KIND_ICON: Record<Kind, IconName> = {
   outputStyle: 'palette',
   workflow: 'flow',
   mcp: 'plug',
+  skillFile: 'book',
 };
 
 export type MapView = 'tree' | 'radial' | 'layers' | 'constellation';
