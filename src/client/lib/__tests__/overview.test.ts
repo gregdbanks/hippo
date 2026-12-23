@@ -5,7 +5,7 @@ import { globalBreakdown, globalDetail, memoryFolders } from '../overview';
 const home = '/Users/someone';
 const f = (path: string): ConfigFile => ({
   path, name: 'x', kind: path.endsWith('SKILL.md') ? 'skill' : 'instructions', loading: 'always', loadingNote: '', description: '',
-  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, addedBy: null, references: [], uses: [],
+  lines: 1, bytes: 1, tokens: 1, modified: '', budgets: [], issues: [], linkTarget: null, declaredCalls: null, addedBy: null, references: [], uses: [],
 });
 
 describe('globalBreakdown', () => {

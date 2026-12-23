@@ -5,7 +5,7 @@ import type { SkillUsage } from '../usage';
 import { connection, ontologyRefs, ontologySkill, ontologyUses, type McpServer } from '../ontology';
 
 function info(name: string, description = ''): SkillInfo {
-  const file: ConfigFile = { path: `/h/.claude/skills/${name}/SKILL.md`, name, kind: 'skill', loading: 'onDemand', loadingNote: '', description, lines: 10, bytes: 100, tokens: 30, modified: '', budgets: [], issues: [], linkTarget: null, addedBy: null, references: [], uses: [] };
+  const file: ConfigFile = { path: `/h/.claude/skills/${name}/SKILL.md`, name, kind: 'skill', loading: 'onDemand', loadingNote: '', description, lines: 10, bytes: 100, tokens: 30, modified: '', budgets: [], issues: [], linkTarget: null, declaredCalls: null, addedBy: null, references: [], uses: [] };
   return { file, name, category: 'other', origin: 'personal', plugin: null, calls: [], calledBy: [], triggers: [], copyOf: null };
 }
 

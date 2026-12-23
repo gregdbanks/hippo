@@ -1503,3 +1503,38 @@ body {
   .onto-toc { position: static; max-height: 260px; }
   .onto-page { padding: 16px; }
 }
+
+.main-content:has(.composer-masters) { max-width: 1400px; min-width: 0; box-sizing: border-box; }
+.composer-masters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.composer-masters button { all: unset; cursor: pointer; display: grid; gap: 0.15rem; padding: 0.5rem 0.8rem; border: 1px solid #2a2f3e; border-radius: 8px; background: #1a1f2e; font-size: 0.75rem; }
+.composer-masters button strong { color: #fff; font-size: 0.85rem; }
+.composer-masters button:hover, .composer-masters button.active { border-color: #b07cff; }
+.composer-masters button.active { background: #252a3a; }
+.composer-masters button:focus-visible, .composer-node:focus-visible { outline: 2px solid #6ea8fe; outline-offset: 2px; }
+.composer-masters .bad, .composer-heads .bad { color: #f87171; }
+.composer-status { padding: 0.55rem 0.8rem; border-radius: 8px; font-size: 0.85rem; background: rgba(39, 174, 96, 0.12); color: #7dcea0; margin-bottom: 1rem; }
+.composer-status.bad { background: rgba(248, 113, 113, 0.12); color: #f87171; }
+.composer-scroll { overflow-x: auto; padding: 1rem; background: #161b26; border: 1px solid #2a2f3e; border-radius: 8px; margin-bottom: 0.6rem; }
+.composer-heads { position: relative; height: 1.6rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: #8b8fa3; }
+.composer-heads span { position: absolute; white-space: nowrap; }
+.composer-canvas { position: relative; }
+.composer-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.composer-edge { fill: none; stroke: #b07cff; stroke-opacity: 0.45; stroke-width: 1.6px; }
+.composer-edge.bad { stroke: #f87171; stroke-opacity: 0.9; }
+.composer-edge.loop { stroke-dasharray: 5 4; }
+.composer-edge.hi { stroke-opacity: 1; stroke-width: 2.4px; }
+.composer-edge.lo { stroke-opacity: 0.12; }
+.composer-node { all: unset; cursor: pointer; position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0.3rem 0.65rem; border-radius: 8px; background: #1a1f2e; border: 1px solid #2a2f3e; border-left: 3px solid #b07cff; }
+.composer-node:hover { background: #252a3a; }
+.composer-node.selected { border-color: #6ea8fe; box-shadow: 0 0 0 2px rgba(110, 168, 254, 0.3); }
+.composer-node.shared { border-left-color: #e3c56d; border-style: dashed; }
+.composer-node.bad { border-color: #f87171; }
+.composer-node-name { flex-shrink: 0; line-height: 1.35; color: #fff; font-size: 0.8rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer-node-meta { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; font-size: 0.72rem; line-height: 1.2; }
+.composer-detail { margin-top: 1rem; padding: 1rem; background: #1a1f2e; border: 1px solid #2a2f3e; border-radius: 8px; font-size: 0.875rem; }
+.composer-detail h2 { font-size: 1.05rem; color: #fff; margin: 0; }
+.composer-detail h3 { font-size: 0.8rem; color: #fff; margin: 0.9rem 0 0.4rem; }
+.composer-detail p { margin: 0.4rem 0; }
+.composer-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.composer-shared { padding: 0; margin: 0.6rem 0 0; }
+.composer-shared li { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.2rem 0; }

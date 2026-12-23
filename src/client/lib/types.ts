@@ -47,6 +47,7 @@ export interface ConfigFile {
   linkTarget: string | null;
   references: Reference[];
   uses: ToolUse[];
+  declaredCalls: string[] | null;
   addedBy: AddedBy | null;
 }
 

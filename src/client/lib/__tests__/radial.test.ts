@@ -37,7 +37,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
     budgets: [],
     issues: [],
     linkTarget: null,
-    addedBy: null,
+    declaredCalls: null, addedBy: null,
     references: [],
     uses: [],
     ...over,

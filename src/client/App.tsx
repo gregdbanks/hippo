@@ -14,6 +14,7 @@ import PortablePage from './pages/PortablePage';
 import OntologyPage from './pages/OntologyPage';
 import hippoLogo from './hippo-logo.svg';
 import MapPage from './pages/MapPage';
+import ComposerPage from './pages/ComposerPage';
 import SimulatorPage from './pages/SimulatorPage';
 import ClaudeChainPage from './pages/ClaudeChainPage';
 import { WelcomeTour } from './components/WelcomeTour';
@@ -44,6 +45,7 @@ export default function App() {
           </NavLink>
           <NavLink to="/claude" className={navClass}>Claude</NavLink>
           <NavLink to="/map" className={navClass}>Map</NavLink>
+          <NavLink to="/composer" className={navClass}>Skill Composer</NavLink>
           <NavLink to="/simulator" className={navClass}>Session Simulator</NavLink>
           <NavLink to="/chain" className={navClass}>Claude Chain</NavLink>
           <NavLink to="/search" className={navClass}>Search</NavLink>
@@ -64,6 +66,7 @@ export default function App() {
           <Route path="/skills" element={<Navigate to="/map?select=skills" replace />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/map" element={<MapPage />} />
+          <Route path="/composer" element={<ComposerPage />} />
           <Route path="/simulator" element={<SimulatorPage />} />
           <Route path="/chain" element={<ClaudeChainPage />} />
           <Route path="/edit" element={<Editor />} />

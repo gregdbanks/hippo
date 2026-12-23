@@ -33,6 +33,7 @@ pub struct ConfigFile {
     pub link_target: Option<String>,
     pub references: Vec<Reference>,
     pub uses: Vec<ToolUse>,
+    pub declared_calls: Option<Vec<String>>,
     pub added_by: Option<AddedBy>,
 }
 
@@ -585,8 +586,14 @@ fn config_file(home: &Path, path: &Path) -> Option<ConfigFile> {
         link_target: std::fs::read_link(path).ok().map(|t| t.to_string_lossy().to_string()),
         references: Vec::new(),
         uses: Vec::new(),
+        declared_calls: if kind == Kind::Skill { fm.get("calls").map(|v| name_list(v)) } else { None },
         added_by: None,
     })
+}
+
+fn name_list(value: &str) -> Vec<String> {
+    let inner = value.trim().trim_start_matches('[').trim_end_matches(']');
+    inner.split(',').map(|n| n.trim().trim_matches(['"', '\'']).to_string()).filter(|n| !n.is_empty()).collect()
 }
 
 const SCRIPT_EXTS: &[&str] = &[".py", ".sh", ".js", ".mjs", ".ts", ".rb"];
@@ -1360,6 +1367,22 @@ mod tests {
         names.sort();
         assert_eq!(names, vec!["browser-testing", "reviewer-pass"]);
         assert!(refs.iter().all(|r| r.kind == RefKind::Skill));
+    }
+
+    #[test]
+    fn a_skill_lists_the_skills_it_calls_in_its_frontmatter() {
+        let h = Home::new();
+        h.write(".claude/skills/inline/SKILL.md", "---\nname: inline\ndescription: x\ncalls: [review, \"ship\"]\n---\nbody\n");
+        h.write(".claude/skills/block/SKILL.md", "---\nname: block\ndescription: x\ncalls:\n  - review\n  - ship\n---\nbody\n");
+        h.write(".claude/skills/none/SKILL.md", "---\nname: none\ndescription: x\ncalls: []\n---\nbody\n");
+        h.write(".claude/skills/unlisted/SKILL.md", "---\nname: unlisted\ndescription: x\n---\nbody\n");
+        let inv = h.inv();
+        let calls = |name: &str| file(&inv.claude_global, &format!("{name}/SKILL.md")).declared_calls.clone();
+        let both = Some(vec!["review".to_string(), "ship".to_string()]);
+        assert_eq!(calls("inline"), both);
+        assert_eq!(calls("block"), both);
+        assert_eq!(calls("none"), Some(vec![]));
+        assert_eq!(calls("unlisted"), None);
     }
 
     #[test]

@@ -11,7 +11,7 @@ function file(path: string, over: Partial<ConfigFile> = {}): ConfigFile {
   return {
     path, name: isSkill ? parts[parts.length - 2] : parts[parts.length - 1], kind: isSkill ? 'skill' : 'instructions',
     loading: 'always', loadingNote: '', description: '', lines: 10, bytes: 100, tokens: 30, modified: '',
-    budgets: [], issues: [], linkTarget: null, addedBy: null, references: [], uses: [], ...over,
+    budgets: [], issues: [], linkTarget: null, declaredCalls: null, addedBy: null, references: [], uses: [], ...over,
   };
 }
 
