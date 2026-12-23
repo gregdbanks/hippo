@@ -13,7 +13,7 @@ const editLink = (path: string) => `/edit?path=${encodeURIComponent(path)}`;
 function Status({ composition }: { composition: Composition }) {
   const over = composition.nodes.filter(n => n.overLimit);
   const problems = [
-    ...(over.length > 0 ? [`Past level ${LEVEL_LIMIT}: ${over.map(n => n.name).join(', ')}.`] : []),
+    ...(over.length > 0 ? [`Past level ${LEVEL_LIMIT}: ${[...new Set(over.map(n => n.name))].join(', ')}.`] : []),
     ...composition.loops.map(loop => `Loop: ${loop.join(' > ')}.`),
     ...composition.missing.map(m => `${m.from} lists ${m.name}, but no skill has that name.`),
   ];
@@ -91,18 +91,18 @@ export default function ComposerPage() {
 
   const current = maps.find(m => m.skill.name === params.get('master')) ?? maps[0];
   const open = (master: string, node: string | null) => setParams(node ? { master, node } : { master });
-  const node = current?.composition.nodes.find(n => n.id === params.get('node')) ?? null;
-  const selectNode = (id: string) => open(current.skill.name, node?.id === id ? null : id);
+  const node = current?.composition.nodes.find(n => n.key === params.get('node')) ?? null;
+  const selectNode = (key: string) => open(current.skill.name, node?.key === key ? null : key);
   const selectSkill = (s: SkillInfo) => {
     const holds = (c: Composition) => c.nodes.find(n => n.members.includes(s));
     const target = holds(current.composition) ? current : maps.find(m => holds(m.composition));
-    if (target) open(target.skill.name, holds(target.composition)?.id ?? null);
+    if (target) open(target.skill.name, holds(target.composition)?.key ?? null);
   };
 
   return (
     <>
       <h1>Skill Composer</h1>
-      <p className="page-subtitle">Your master skills and every skill they call, one column per level. Taller boxes are used more. Pick a box to see what it calls and what calls it.</p>
+      <p className="page-subtitle">Your master skills and every skill they call, one column per level. Each skill sits next to the one that calls it, so a skill with several parents shows up more than once. Taller boxes are used more.</p>
       {!current ? <p className="muted">None of your skills call another skill yet.</p> : (
         <>
           <section className="composer-masters" aria-label="Master skills">
@@ -114,7 +114,7 @@ export default function ComposerPage() {
             ))}
           </section>
           <Status composition={current.composition} />
-          <ComposerDiagram composition={current.composition} selected={node?.id ?? null} select={selectNode} />
+          <ComposerDiagram composition={current.composition} selected={node?.key ?? null} select={selectNode} />
           <p className="muted small">Uses are totals across all your sessions, not only from this master. A skill Claude reads as a file isn't counted.</p>
           {node?.skill && <SkillDetail skill={node.skill} infos={infos} sources={sources} usage={usage} select={selectSkill} />}
           {node && !node.skill && <SharedDetail node={node} sources={sources} usage={usage} />}

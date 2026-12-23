@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ConfigFile } from '../types';
 import type { FileSource, SkillInfo } from '../configmap';
 import type { SkillUsage } from '../usage';
-import { SHARED_ID, callsOf, compose, layoutComposition, masterSkills, usesLabel } from '../composer';
+import type { Box } from '../layers';
+import { callsOf, compose, layoutComposition, masterSkills, usesLabel } from '../composer';
 
 const pathOf = (name: string) => `/h/.claude/skills/${name}/SKILL.md`;
 
@@ -18,7 +19,7 @@ const used = (total: number): SkillUsage => ({ total, typed: 0, loaded: total, r
 const noSources = new Map<string, FileSource>();
 const noUsage = new Map<string, SkillUsage>();
 const build = (root: string, infos: SkillInfo[], sources = noSources, usage = noUsage) => compose(infos.find(i => i.name === root) as SkillInfo, infos, sources, usage);
-const levels = (c: ReturnType<typeof build>) => Object.fromEntries(c.nodes.map(n => [n.name, n.level]));
+const outline = (c: ReturnType<typeof build>) => c.nodes.map(n => n.id.split('>').map(p => p.split('/').at(-2)).join(' > '));
 
 describe('callsOf', () => {
   it('uses the calls list and reports names that match no skill', () => {
@@ -72,12 +73,12 @@ describe('masterSkills', () => {
 });
 
 describe('compose', () => {
-  it('puts a skill on its deepest level and counts its parents', () => {
+  it('repeats a skill under every parent that calls it', () => {
     const infos = [skill('ship', ['test', 'review']), skill('review', ['test']), skill('test')];
     const c = build('ship', infos);
-    expect(levels(c)).toEqual({ ship: 1, review: 2, test: 3 });
+    expect(outline(c)).toEqual(['ship', 'ship > test', 'ship > review', 'ship > review > test']);
     expect(c.depth).toBe(3);
-    expect(c.nodes.find(n => n.name === 'test')?.parents).toBe(2);
+    expect(c.nodes.filter(n => n.name === 'test').map(n => [n.key, n.level, n.copies])).toEqual([[pathOf('test'), 2, 2], [pathOf('test'), 3, 2]]);
   });
 
   it('flags only what sits past level four', () => {
@@ -87,42 +88,74 @@ describe('compose', () => {
     expect(c.nodes.filter(n => n.overLimit).map(n => n.name)).toEqual(['e']);
   });
 
-  it('reports a loop and still finishes', () => {
+  it('ends a loop at the skill that comes back around, without counting it as a level', () => {
     const infos = [skill('a', ['b']), skill('b', ['c']), skill('c', ['b'])];
     const c = build('a', infos);
-    expect(levels(c)).toEqual({ a: 1, b: 2, c: 3 });
+    expect(outline(c)).toEqual(['a', 'a > b', 'a > b > c', 'a > b > c > b']);
+    expect(c.nodes.filter(n => n.loop).map(n => n.level)).toEqual([4]);
+    expect(c.depth).toBe(3);
     expect(c.loops).toEqual([['b', 'c', 'b']]);
-    expect(c.edges.filter(e => e.loop)).toEqual([{ from: pathOf('c'), to: pathOf('b'), loop: true }]);
   });
 
-  it('folds skills from other people into one node and does not follow their calls', () => {
-    const infos = [skill('ship', ['router', 'api']), skill('router', ['deep']), skill('api'), skill('deep')];
+  it('reports a loop and a missing name once, however many parents reach them', () => {
+    const infos = [skill('top', ['x', 'y']), skill('x', ['b']), skill('y', ['b']), skill('b', ['c', 'gone']), skill('c', ['b'])];
+    const c = build('top', infos);
+    expect(c.loops).toEqual([['b', 'c', 'b']]);
+    expect(c.missing).toEqual([{ from: 'b', name: 'gone' }]);
+  });
+
+  it('reports one loop once when parents enter it at different skills', () => {
+    const infos = [skill('top', ['a', 'b', 'c']), skill('a', ['b']), skill('b', ['c']), skill('c', ['a'])];
+    expect(build('top', infos).loops).toEqual([['a', 'b', 'c', 'a']]);
+  });
+
+  it('folds skills from other people into one box per parent and does not follow their calls', () => {
+    const infos = [skill('ship', ['router', 'api', 'review']), skill('review', ['api']), skill('router', ['deep']), skill('api'), skill('deep')];
     const sam = { label: 'Sam', note: '' };
     const sources = new Map(['router', 'api', 'deep'].map((n): [string, FileSource] => [pathOf(n), sam]));
     const c = build('ship', infos, sources, new Map([[pathOf('router'), used(2)], [pathOf('api'), used(1)]]));
-    const shared = c.nodes.find(n => n.id === SHARED_ID);
-    expect(shared).toMatchObject({ level: 2, uses: 3, parents: 1 });
-    expect(shared?.members.map(m => m.name)).toEqual(['api', 'router']);
-    expect(c.depth).toBe(2);
-    expect(c.edges).toHaveLength(1);
-  });
-
-  it('lists names that match no skill', () => {
-    expect(build('ship', [skill('ship', ['gone'])]).missing).toEqual([{ from: 'ship', name: 'gone' }]);
+    const shared = c.nodes.filter(n => n.skill === null);
+    expect(shared.map(n => [n.level, n.uses, n.members.map(m => m.name)])).toEqual([[3, 1, ['api']], [2, 3, ['api', 'router']]]);
+    expect(new Set(shared.map(n => n.key)).size).toBe(2);
+    expect(c.depth).toBe(3);
   });
 });
 
 describe('layoutComposition', () => {
-  it('gives each level a column, makes busier skills taller and never overlaps boxes', () => {
-    const infos = [skill('ship', ['review', 'test']), skill('review'), skill('test')];
-    const layout = layoutComposition(build('ship', infos, noSources, new Map([[pathOf('test'), used(9)]])));
-    const box = (name: string) => layout.boxes.get(pathOf(name)) as { x: number; y: number; w: number; h: number };
-    expect(box('review').x).toBe(box('test').x);
-    expect(box('ship').x).toBeLessThan(box('test').x);
-    expect(box('test').h).toBeGreaterThan(box('review').h);
-    const [top, bottom] = [box('review'), box('test')].sort((a, b) => a.y - b.y);
-    expect(top.y + top.h).toBeLessThan(bottom.y);
-    expect(layout.height).toBeGreaterThanOrEqual(bottom.y + bottom.h);
+  const infos = [skill('ship', ['review', 'fix']), skill('review', ['test', 'lint']), skill('fix', ['test']), skill('test'), skill('lint')];
+  const c = build('ship', infos, noSources, new Map([[pathOf('test'), used(9)]]));
+  const layout = layoutComposition(c);
+  const box = (...names: string[]) => layout.boxes.get(names.map(pathOf).join('>')) as Box;
+
+  it('gives each level a column and makes busier skills taller', () => {
+    expect(box('ship', 'review').x).toBe(box('ship', 'fix').x);
+    expect(box('ship').x).toBeLessThan(box('ship', 'fix').x);
+    expect(box('ship', 'review', 'test').h).toBeGreaterThan(box('ship', 'review', 'lint').h);
+  });
+
+  it('keeps each parent beside its own children, apart from the next family', () => {
+    const [test, lint] = [box('ship', 'review', 'test'), box('ship', 'review', 'lint')];
+    const review = box('ship', 'review');
+    expect(review.y + review.h / 2).toBeGreaterThan(test.y);
+    expect(review.y + review.h / 2).toBeLessThan(lint.y + lint.h);
+    expect(lint.y + lint.h).toBeLessThan(box('ship', 'fix', 'test').y);
+  });
+
+  it('lines a busy skill up with its only child', () => {
+    const pair = [skill('ship', ['test']), skill('test')];
+    const { boxes } = layoutComposition(build('ship', pair, noSources, new Map([[pathOf('ship'), used(9)]])));
+    const [ship, test] = [...boxes.values()].sort((a, b) => a.x - b.x);
+    expect(ship.y + ship.h / 2).toBe(test.y + test.h / 2);
+  });
+
+  it('never overlaps boxes and fits them all inside', () => {
+    const boxes = [...layout.boxes.values()];
+    expect(boxes).toHaveLength(c.nodes.length);
+    for (const a of boxes) {
+      expect(a.y).toBeGreaterThanOrEqual(0);
+      expect(a.y + a.h).toBeLessThanOrEqual(layout.height);
+      for (const b of boxes) if (a !== b && a.x === b.x) expect(a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+    }
   });
 });
 

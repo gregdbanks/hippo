@@ -3,7 +3,6 @@ import type { Box } from './layers';
 import { matchSkills, type SkillUsage } from './usage';
 
 export const LEVEL_LIMIT = 4;
-export const SHARED_ID = 'shared-skills';
 
 type Sources = Map<string, FileSource>;
 type Usage = Map<string, SkillUsage>;
@@ -17,24 +16,20 @@ export interface SkillCalls {
 
 export interface ComposerNode {
   id: string;
+  key: string;
+  parent: string | null;
   name: string;
   level: number;
   skill: SkillInfo | null;
   members: SkillInfo[];
   uses: number;
-  parents: number;
-  overLimit: boolean;
-}
-
-export interface ComposerEdge {
-  from: string;
-  to: string;
+  copies: number;
   loop: boolean;
+  overLimit: boolean;
 }
 
 export interface Composition {
   nodes: ComposerNode[];
-  edges: ComposerEdge[];
   depth: number;
   loops: string[][];
   missing: { from: string; name: string }[];
@@ -97,76 +92,65 @@ export function masterSkills(infos: SkillInfo[], sources: Sources, usage: Usage)
 }
 
 export function compose(root: SkillInfo, infos: SkillInfo[], sources: Sources, usage: Usage): Composition {
-  const edges = new Map<string, ComposerEdge>();
-  const skills = new Map<string, SkillInfo>();
-  const shared = new Map<string, SkillInfo>();
-  const loops: string[][] = [];
-  const missing: Composition['missing'] = [];
-  const finished: string[] = [];
+  const nodes: ComposerNode[] = [];
+  const loops = new Map<string, string[]>();
+  const missing = new Map<string, { from: string; name: string }>();
+  const uses = (members: SkillInfo[]) => members.reduce((n, s) => n + (usage.get(s.file.path)?.total ?? 0), 0);
+  const idOf = (trail: SkillInfo[]) => trail.map(s => s.file.path).join('>');
 
   const visit = (skill: SkillInfo, trail: SkillInfo[]) => {
-    const id = skill.file.path;
     const path = [...trail, skill];
-    skills.set(id, skill);
-    const calls = callsOf(skill, infos);
-    calls.missing.forEach(name => missing.push({ from: skill.name, name }));
-    for (const child of calls.skills) {
-      const own = isOwnSkill(child, sources);
-      const to = own ? child.file.path : SHARED_ID;
-      const loop = own && path.includes(child);
-      edges.set(`${id}>${to}`, { from: id, to, loop });
-      if (!own) shared.set(child.file.path, child);
-      else if (loop) loops.push([...path.slice(path.indexOf(child)), child].map(s => s.name));
-      else if (!skills.has(to)) visit(child, path);
+    const id = idOf(path);
+    const loop = trail.includes(skill);
+    const level = path.length;
+    nodes.push({ id, key: skill.file.path, parent: trail.length ? idOf(trail) : null, name: skill.name, level, skill, members: [skill], uses: uses([skill]), copies: 1, loop, overLimit: !loop && level > LEVEL_LIMIT });
+    if (loop) {
+      const cycle = trail.slice(trail.indexOf(skill));
+      const key = cycle.map((_, i) => idOf([...cycle.slice(i), ...cycle.slice(0, i)])).sort()[0];
+      if (!loops.has(key)) loops.set(key, [...cycle, skill].map(s => s.name));
+      return;
     }
-    finished.push(id);
+    const calls = callsOf(skill, infos);
+    calls.missing.forEach(name => missing.set(`${skill.file.path}>${name}`, { from: skill.name, name }));
+    calls.skills.filter(s => isOwnSkill(s, sources)).forEach(child => visit(child, path));
+    const members = calls.skills.filter(s => !isOwnSkill(s, sources)).sort(byName);
+    if (members.length === 0) return;
+    nodes.push({ id: `${id}>shared`, key: `${skill.file.path}>shared`, parent: id, name: 'Shared skills', level: level + 1, skill: null, members, uses: uses(members), copies: 1, loop: false, overLimit: level + 1 > LEVEL_LIMIT });
   };
   visit(root, []);
 
-  const forward = [...edges.values()].filter(e => !e.loop);
-  const level = new Map([[root.file.path, 1]]);
-  for (const id of finished.reverse()) {
-    for (const e of forward.filter(f => f.from === id)) level.set(e.to, Math.max(level.get(e.to) ?? 0, (level.get(id) ?? 1) + 1));
-  }
-
-  const uses = (s: SkillInfo) => usage.get(s.file.path)?.total ?? 0;
-  const node = (id: string, name: string, skill: SkillInfo | null, members: SkillInfo[]): ComposerNode => {
-    const at = level.get(id) ?? 1;
-    return { id, name, skill, members, level: at, uses: members.reduce((n, s) => n + uses(s), 0), parents: forward.filter(e => e.to === id).length, overLimit: at > LEVEL_LIMIT };
-  };
-  const nodes = [...skills].map(([id, s]) => node(id, s.name, s, [s]));
-  if (shared.size > 0) nodes.push(node(SHARED_ID, 'Shared skills', null, [...shared.values()].sort(byName)));
-  nodes.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-  return { nodes, edges: [...edges.values()], depth: Math.max(...nodes.map(n => n.level)), loops, missing };
+  for (const n of nodes) n.copies = nodes.filter(other => other.key === n.key).length;
+  return { nodes, depth: Math.max(...nodes.filter(n => !n.loop).map(n => n.level)), loops: [...loops.values()], missing: [...missing.values()] };
 }
 
 const COLUMN_WIDTH = 200;
 const COLUMN_GAP = 64;
-const ROW_GAP = 14;
-const MIN_HEIGHT = 58;
-const EXTRA_HEIGHT = 36;
+const ROW_GAP = 10;
+const FAMILY_GAP = 14;
+const MIN_HEIGHT = 50;
+const EXTRA_HEIGHT = 22;
 
 export function layoutComposition(c: Composition): ComposerLayout {
   const most = Math.max(1, ...c.nodes.map(n => n.uses));
-  const heightOf = (n: ComposerNode) => Math.round(MIN_HEIGHT + EXTRA_HEIGHT * Math.sqrt(n.uses / most));
-  const columns = Array.from({ length: c.depth }, (_, i) => c.nodes.filter(n => n.level === i + 1));
-  const tall = (column: ComposerNode[]) => column.reduce((sum, n) => sum + heightOf(n) + ROW_GAP, -ROW_GAP);
-  const height = Math.max(...columns.map(tall));
   const boxes = new Map<string, Box>();
-  const centerOf = (b: Box) => b.y + b.h / 2;
-
-  columns.forEach((column, i) => {
-    const parentCenter = (n: ComposerNode) => {
-      const parents = c.edges.filter(e => e.to === n.id && !e.loop).flatMap(e => boxes.get(e.from) ?? []);
-      return parents.length ? parents.reduce((sum, b) => sum + centerOf(b), 0) / parents.length : 0;
+  const place = (n: ComposerNode, top: number): number => {
+    const h = Math.round(MIN_HEIGHT + EXTRA_HEIGHT * Math.sqrt(n.uses / most));
+    const children = c.nodes.filter(child => child.parent === n.id);
+    const isFamily = (child: ComposerNode) => c.nodes.some(other => other.parent === child.id);
+    const gaps = children.map((child, i) => (i === 0 ? 0 : ROW_GAP + (isFamily(child) || isFamily(children[i - 1]) ? FAMILY_GAP : 0)));
+    const placeChildren = (from: number) => children.reduce((bottom, child, i) => place(child, bottom + gaps[i]), from);
+    const centerOf = (child: ComposerNode) => {
+      const box = boxes.get(child.id);
+      return box ? box.y + box.h / 2 : top;
     };
-    const order = new Map(column.map(n => [n.id, parentCenter(n)]));
-    let y = (height - tall(column)) / 2;
-    for (const n of [...column].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0) || a.name.localeCompare(b.name))) {
-      const h = heightOf(n);
-      boxes.set(n.id, { x: i * (COLUMN_WIDTH + COLUMN_GAP), y, w: COLUMN_WIDTH, h });
-      y += h + ROW_GAP;
-    }
-  });
-  return { boxes, width: c.depth * (COLUMN_WIDTH + COLUMN_GAP) - COLUMN_GAP, height };
+    const beside = () => (children.length ? (centerOf(children[0]) + centerOf(children[children.length - 1])) / 2 - h / 2 : top);
+    let bottom = placeChildren(top);
+    if (beside() < top) bottom = placeChildren(top + (top - beside()));
+    const y = beside();
+    boxes.set(n.id, { x: (n.level - 1) * (COLUMN_WIDTH + COLUMN_GAP), y, w: COLUMN_WIDTH, h });
+    return Math.max(bottom, y + h);
+  };
+  const height = place(c.nodes[0], 0);
+  const columns = Math.max(...c.nodes.map(n => n.level));
+  return { boxes, width: columns * (COLUMN_WIDTH + COLUMN_GAP) - COLUMN_GAP, height };
 }
