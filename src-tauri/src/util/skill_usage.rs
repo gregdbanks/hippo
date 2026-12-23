@@ -172,9 +172,16 @@ fn record_of(path: &Path) -> Option<FileRecord> {
     Some(FileRecord { size: meta.len(), mtime })
 }
 
+fn run_key(e: &UsageEvent) -> (String, String) {
+    let session = if e.id.starts_with('@') { e.session.clone() } else { String::new() };
+    (session, e.id.clone())
+}
+
 pub fn update(store: &mut UsageStore, roots: &[PathBuf]) -> bool {
-    let mut known: HashSet<(String, String)> = store.events.iter().map(|e| (e.session.clone(), e.id.clone())).collect();
-    let mut changed = false;
+    let mut known: HashSet<(String, String)> = HashSet::new();
+    let before = store.events.len();
+    store.events.retain(|e| known.insert(run_key(e)));
+    let mut changed = store.events.len() != before;
     for t in transcripts(roots) {
         let key = t.path.to_string_lossy().to_string();
         let Some(record) = record_of(&t.path) else { continue };
@@ -184,7 +191,7 @@ pub fn update(store: &mut UsageStore, roots: &[PathBuf]) -> bool {
         let mut found = Vec::new();
         scan_file(&t, &mut found);
         for e in found {
-            if known.insert((e.session.clone(), e.id.clone())) {
+            if known.insert(run_key(&e)) {
                 store.events.push(e);
             }
         }
@@ -364,5 +371,23 @@ mod tests {
         assert_eq!(read(tmp.path()), store);
         let text = fs::read_to_string(tmp.path().join(FILE)).unwrap();
         assert!(text.contains("\"kind\":\"typed\""));
+    }
+
+    #[test]
+    fn counts_a_run_once_when_its_session_was_copied() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("projects");
+        let line = loaded_line("toolu_1", "release-notes", "2026-11-20T10:00:00.000Z");
+        write_file(&root.join("-shop/s1.jsonl"), &line);
+        write_file(&root.join("-shop/s2.jsonl"), &line);
+        let mut store = UsageStore::default();
+        update(&mut store, &[root.clone()]);
+        assert_eq!(store.events.len(), 1);
+
+        let copy = UsageEvent { session: "s3".to_string(), ..store.events[0].clone() };
+        store.events.push(copy);
+        assert!(update(&mut store, &[root.clone()]));
+        assert_eq!(store.events.len(), 1);
+        assert!(!update(&mut store, &[root]));
     }
 }
