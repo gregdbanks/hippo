@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ComposerDiagram } from '../components/ComposerDiagram';
+import { FileContents } from '../components/FileContents';
+import { SkillCardProvider } from '../components/SkillHoverCard';
 import { useInventory } from '../hooks/useInventory';
 import { useMapOverrides } from '../hooks/useMapOverrides';
 import { useSkillUsage } from '../hooks/useSkillUsage';
@@ -42,10 +44,7 @@ function SkillDetail({ skill, infos, sources, usage, select }: Omit<DetailProps,
   const calls = callsOf(skill, infos);
   return (
     <section className="composer-detail">
-      <div className="section-head">
-        <h2>/{skill.name}</h2>
-        <Link className="btn btn-ghost btn-small" to={editLink(skill.file.path)}>Open in editor</Link>
-      </div>
+      <h2>/{skill.name}</h2>
       <p>{skill.file.description}</p>
       <p className="muted">{usageLine(usage.get(skill.file.path))}</p>
       <h3>Calls</h3>
@@ -54,6 +53,7 @@ function SkillDetail({ skill, infos, sources, usage, select }: Omit<DetailProps,
       {calls.unlisted.length > 0 && <p className="muted">Its text also mentions {calls.unlisted.map(s => s.name).join(', ')}, not on its calls list.</p>}
       <h3>Called by</h3>
       <SkillChips skills={ownCallers(skill, infos, sources)} empty="None of your skills. You start this one." open={select} />
+      <FileContents key={skill.file.path} f={skill.file} full />
     </section>
   );
 }
@@ -107,7 +107,7 @@ export default function ComposerPage() {
         <>
           <section className="composer-masters" aria-label="Master skills">
             {maps.map(({ skill, composition: c }) => (
-              <button key={skill.file.path} type="button" aria-pressed={skill === current.skill} className={skill === current.skill ? 'active' : ''} onClick={() => open(skill.name, null)}>
+              <button key={skill.file.path} type="button" aria-pressed={skill === current.skill} className={skill === current.skill ? 'active' : ''} onClick={() => open(skill.name, skill.file.path)}>
                 <strong>/{skill.name}</strong>
                 <span className={c.depth > LEVEL_LIMIT || c.loops.length > 0 ? 'bad' : 'muted'}>{c.depth} levels, {usesLabel(usage.get(skill.file.path)?.total ?? 0)}</span>
               </button>
@@ -116,7 +116,11 @@ export default function ComposerPage() {
           <Status composition={current.composition} />
           <ComposerDiagram composition={current.composition} selected={node?.key ?? null} select={selectNode} />
           <p className="muted small">Uses are totals across all your sessions, not only from this master. A skill Claude reads as a file isn't counted.</p>
-          {node?.skill && <SkillDetail skill={node.skill} infos={infos} sources={sources} usage={usage} select={selectSkill} />}
+          {data && node?.skill && (
+            <SkillCardProvider infos={infos} overrides={overrides} home={data.home}>
+              <SkillDetail skill={node.skill} infos={infos} sources={sources} usage={usage} select={selectSkill} />
+            </SkillCardProvider>
+          )}
           {node && !node.skill && <SharedDetail node={node} sources={sources} usage={usage} />}
         </>
       )}

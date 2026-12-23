@@ -659,7 +659,7 @@ body {
 .file-contents-md p, .file-contents-md ul, .file-contents-md ol { margin: 0 0 0.5rem; }
 .file-contents-md ul, .file-contents-md ol { padding-left: 1.1rem; }
 .file-contents-md li { display: list-item; list-style: disc; padding: 0; margin: 0 0 0.2rem; }
-.file-contents-md ol li { list-style: decimal; }
+.file-contents-md ol > li { list-style: decimal; }
 .file-contents-md li::marker { color: #8b8fa3; }
 .file-contents-md pre { margin: 0 0 0.5rem; padding: 0.5rem 0.6rem; font-size: 0.72rem; background: #0f1218; overflow-x: auto; white-space: pre; }
 .file-contents-md pre > code { padding: 0; background: none; }
