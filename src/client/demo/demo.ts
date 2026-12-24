@@ -127,6 +127,8 @@ mockIPC((cmd, args) => {
       const earlier = Array.isArray(previous.resume) ? previous.resume : previous.resume ? [previous.resume] : [];
       return fakeLaunch(previous.ticket, { ...previous, resume: [...earlier, { gate: a.gate, answer: a.answer }] }, original.phases);
     }
+    case 'voice_installed':
+      return false;
     case 'launch_status':
       return { running: true, logTail: '' };
     case 'plugin:autostart|is_enabled':

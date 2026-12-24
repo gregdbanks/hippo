@@ -11,6 +11,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .manage(util::voice::Voice::default())
         .setup(|app| {
             // Debug logging in dev
             if cfg!(debug_assertions) {
@@ -121,6 +122,8 @@ pub fn run() {
             commands::workflows::start_workflow_run,
             commands::workflows::resume_workflow_run,
             commands::workflows::launch_status,
+            commands::voice::voice_installed,
+            commands::voice::speak,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

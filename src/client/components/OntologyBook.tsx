@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { renderMarkdown } from '../lib/markdown';
+import { ListenButton } from './ListenButton';
 import { neighbors, searchBook, type Book, type Neighbor, type Term } from '../lib/ontologyBook';
 
 const MAP_NODES = 10;
@@ -149,6 +150,7 @@ export default function OntologyBook({ book, slug, onOpen }: Props) {
         </div>
         <h2>{term.name}</h2>
         {term.aka.length > 0 && <p className="muted">Also called {term.aka.join(', ')}</p>}
+        <ListenButton key={term.slug} term={term} />
         <div className="guide onto-definition" dangerouslySetInnerHTML={{ __html: renderMarkdown(term.definition) }} />
         <MiniMap book={book} term={term} onOpen={onOpen} />
         {term.sections.map(s => (

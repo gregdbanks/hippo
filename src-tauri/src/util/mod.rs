@@ -16,5 +16,6 @@ pub mod skill_files;
 pub mod skill_usage;
 pub mod sources;
 pub mod tokens;
+pub mod voice;
 pub mod workflow_launch;
 pub mod workflow_runs;

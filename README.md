@@ -15,6 +15,8 @@ The name is short for hippocampus, the part of the brain that stores memories. C
 - **Concepts page** with one card per file type (CLAUDE.md, rules, skills, subagents, commands, hooks, memory, output styles, plugins, MCP servers, workflows): what it is, where it lives, when it loads, who decides, and what you have.
 - **Alerts:** a macOS notification when a file crosses a limit, plus at most one daily summary while something needs attention. The menu bar icon shows the count.
 - **Reference docs** in any `docs/claude/` folder show up and can be edited, so big CLAUDE.md files can point to them instead of holding everything.
+- **Context size page:** how context stays small, what runs by itself, and what's left for you to decide.
+- **Ontology page:** if you have a data ontology skill, read it as a book or press Listen to hear it.
 
 Everything stays on your machine. Hippo makes no network requests.
 
@@ -75,6 +77,14 @@ HIPPO_INSTALL_DIR=/Applications npm run build
 Turn on "Open Hippo at login" on the Overview page if you want alerts after a restart. macOS asks once to allow notifications.
 
 The first launch can take a few seconds. If some of your projects live in Desktop or Documents, macOS asks whether Hippo can read those folders. Allow it to include them, or decline and they're skipped.
+
+### Turn on the voice (optional)
+
+```bash
+npm run voice
+```
+
+This adds a Listen button to the Ontology page. It needs [uv](https://docs.astral.sh/uv/) and downloads about 500 MB once: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open text to speech model, and the Python packages it runs on. After that the voice runs on your Mac, and the text never leaves it.
 
 ## What it can change
 

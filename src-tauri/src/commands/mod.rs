@@ -9,4 +9,5 @@ pub mod overrides;
 pub mod search;
 pub mod skill_files;
 pub mod skill_usage;
+pub mod voice;
 pub mod workflows;
