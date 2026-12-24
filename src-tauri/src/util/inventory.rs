@@ -1080,6 +1080,19 @@ mod tests {
     }
 
     #[test]
+    fn folders_that_trigger_macos_prompts_are_only_visited_for_projects_with_memory() {
+        for folder in ["Desktop", "Documents", "Downloads", "Library"] {
+            let h = Home::new();
+            h.write(&format!("{folder}/unknown/CLAUDE.md"), "# never opened in Claude\n");
+            h.write(&format!("{folder}/known/CLAUDE.md"), "# has memory\n");
+            h.write(&format!(".claude/projects/{}/memory/MEMORY.md", h.slug(&format!("{folder}/known"))), "- a\n");
+
+            assert!(!h.has_project(&format!("{folder}/unknown")), "{folder}");
+            assert!(h.has_project(&format!("{folder}/known")), "{folder}");
+        }
+    }
+
+    #[test]
     fn claude_memory_attaches_to_its_project_and_moved_folders_still_show() {
         let h = Home::new();
         h.write("code/app.v2/CLAUDE.md", "# app\n");

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -26,6 +27,7 @@ async function run(page, action) {
 const browser = await chromium.launch();
 const shots = {};
 const problems = [];
+const hashes = {};
 
 for (const tour of tours) {
   for (const [i, step] of tour.steps.entries()) {
@@ -53,7 +55,8 @@ for (const tour of tours) {
         box: [(box.x - clip.x) / clip.width, (box.y - clip.y) / clip.height, box.width / clip.width, box.height / clip.height].map(n => +(n * 100).toFixed(2)),
       });
     }
-    await page.screenshot({ path: path.join(outDir, `${key}.jpg`), type: 'jpeg', quality: 82, clip });
+    const image = await page.screenshot({ path: path.join(outDir, `${key}.jpg`), type: 'jpeg', quality: 82, clip });
+    hashes[`src/client/tours/img/${key}.jpg`] = createHash('sha256').update(image).digest('hex');
     shots[key] = { hotspots };
     await page.close();
     console.log(`${key}  ${hotspots.length}/${step.hotspots.length} hotspots`);
@@ -62,6 +65,7 @@ for (const tour of tours) {
 
 await browser.close();
 fs.writeFileSync(path.join(repo, 'src/client/tours/shots.json'), JSON.stringify(shots, null, 2) + '\n');
+fs.writeFileSync(path.join(repo, 'src/client/tours/demo-image-hashes.json'), JSON.stringify(hashes, null, 2) + '\n');
 if (problems.length) {
   console.error('\nMissing hotspots:\n' + problems.join('\n'));
   process.exit(1);

@@ -8,8 +8,20 @@ pub const SKILL_LISTING_CHARS: usize = 1_536;
 pub const CONTEXT_WINDOW_TOKENS: usize = 200_000;
 const WARN_AT_PCT: usize = 80;
 
-const CLAUDE_MEMORY_DOCS: &str = "https://code.claude.com/docs/en/memory";
-const CLAUDE_SKILLS_DOCS: &str = "https://code.claude.com/docs/en/skills";
+#[derive(Clone, Copy)]
+enum ClaudeDocs {
+    Memory,
+    Skills,
+}
+
+impl ClaudeDocs {
+    fn url(self) -> &'static str {
+        match self {
+            ClaudeDocs::Memory => "https://code.claude.com/docs/en/memory",
+            ClaudeDocs::Skills => "https://code.claude.com/docs/en/skills",
+        }
+    }
+}
 
 #[derive(Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +53,7 @@ pub fn level(used: usize, limit: usize) -> Level {
     }
 }
 
-fn budget(label: &str, used: usize, limit: usize, unit: &str, note: &str, source: &str) -> Budget {
+fn budget(label: &str, used: usize, limit: usize, unit: &str, note: &str, source: ClaudeDocs) -> Budget {
     Budget {
         label: label.to_string(),
         used,
@@ -49,7 +61,7 @@ fn budget(label: &str, used: usize, limit: usize, unit: &str, note: &str, source
         unit: unit.to_string(),
         level: level(used, limit),
         note: note.to_string(),
-        source: source.to_string(),
+        source: source.url().to_string(),
     }
 }
 
@@ -60,7 +72,7 @@ pub fn instructions(lines: usize) -> Budget {
         CLAUDE_MD_LINES,
         "lines",
         "Anthropic recommends under 200 lines. Longer files use more context and get followed less reliably. Move parts that only apply to some files into path-scoped rules.",
-        CLAUDE_MEMORY_DOCS,
+        ClaudeDocs::Memory,
     )
 }
 
@@ -71,7 +83,7 @@ pub fn always_loaded_rule(lines: usize) -> Budget {
         CLAUDE_MD_LINES,
         "lines",
         "Loads every session like CLAUDE.md, so the same under-200-lines guidance applies. Adding paths: frontmatter makes it load only for matching files.",
-        CLAUDE_MEMORY_DOCS,
+        ClaudeDocs::Memory,
     )
 }
 
@@ -82,7 +94,7 @@ pub fn memory_index_lines(lines: usize) -> Budget {
         MEMORY_INDEX_LINES,
         "lines",
         "Only the first 200 lines are loaded at session start. Anything past that is invisible to Claude.",
-        CLAUDE_MEMORY_DOCS,
+        ClaudeDocs::Memory,
     )
 }
 
@@ -93,7 +105,7 @@ pub fn memory_index_bytes(bytes: usize) -> Budget {
         MEMORY_INDEX_BYTES,
         "bytes",
         "Only the first 25KB is loaded at session start. Anything past that is invisible to Claude.",
-        CLAUDE_MEMORY_DOCS,
+        ClaudeDocs::Memory,
     )
 }
 
@@ -104,7 +116,7 @@ pub fn skill_lines(lines: usize) -> Budget {
         SKILL_LINES,
         "lines",
         "Anthropic recommends keeping SKILL.md under 500 lines and moving reference material to separate files.",
-        CLAUDE_SKILLS_DOCS,
+        ClaudeDocs::Skills,
     )
 }
 
@@ -115,7 +127,7 @@ pub fn skill_listing(chars: usize) -> Budget {
         SKILL_LISTING_CHARS,
         "chars",
         "description plus when_to_use is cut off at 1,536 characters in the skill list Claude sees. Put the key use case first.",
-        CLAUDE_SKILLS_DOCS,
+        ClaudeDocs::Skills,
     )
 }
 

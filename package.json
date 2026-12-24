@@ -10,6 +10,7 @@
     "build": "npx tauri build && ./scripts/install-app.sh",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check": "npm run typecheck && npm test && cd src-tauri && cargo test --lib",
     "demo": "node scripts/demo-home.mjs && cd src-tauri && cargo run -q --example demo_snapshot -- /tmp/hippo-demo/home > ../src/client/demo/snapshot.json",
     "screenshots": "node scripts/screenshots.mjs"
   },
