@@ -47,17 +47,8 @@ export default function ContextPage() {
       )}
 
       <h2>What keeps it small</h2>
-      <p className="muted">No script shortens your files for you. Checks and warnings run by themselves, and you decide what to cut.</p>
+      <p className="muted">Your rules, skills and memory live on this Mac. Nothing shortens them for you. The first two steps warn, and you decide what to cut.</p>
       <ol className="context-steps">
-        <li>
-          <div className="context-step-head"><strong>Turn rules into checks</strong><Automatic /></div>
-          <p>A test catches a mistake every time, and Claude doesn't have to read it first. Hippo runs all of its checks with <code>npm run check</code>, and GitHub runs the same ones on every push to main.</p>
-          <p className="muted small">Moving rules into tests took Hippo's own AGENTS.md from 55 lines to 5.</p>
-        </li>
-        <li>
-          <div className="context-step-head"><strong>Load the rest only when it's needed</strong><Automatic /></div>
-          <p>A skill's steps load when the skill is used. A rule with <code>paths:</code> loads when Claude opens a matching file. Only a short description of each skill loads at the start.</p>
-        </li>
         <li>
           <div className="context-step-head"><strong>Question new text as it's written</strong>{size.editHook ? <Automatic /> : <span className="badge badge-off">Not set up</span>}</div>
           <p>When Claude edits a file that agents read, a hook tells it how many words changed and asks whether a check could do the job instead.</p>
@@ -65,8 +56,17 @@ export default function ContextPage() {
         </li>
         <li>
           <div className="context-step-head"><strong>Warn before a file gets too long</strong><Automatic /></div>
-          <p>Hippo checks file sizes every 5 minutes against the limits in Claude's docs. It warns at 80%.</p>
+          <p>While Hippo is open, it checks file sizes every 5 minutes against the limits in Claude's docs. It warns at 80%.</p>
           <p className="muted small">{size.over} over a limit, {size.close} close to one or with a problem. <Link to="/">See them in Overview</Link></p>
+        </li>
+        <li>
+          <div className="context-step-head"><strong>Load the rest only when it's needed</strong><Automatic /></div>
+          <p>A skill's steps load when the skill is used. A rule with <code>paths:</code> loads when Claude opens a matching file. Only a short description of each skill loads at the start.</p>
+        </li>
+        <li>
+          <div className="context-step-head"><strong>Turn rules into checks</strong><ByHand /></div>
+          <p>A test, type or lint catches a mistake every time, and Claude doesn't have to read it first. You move a rule into a check once, then delete the text.</p>
+          <p className="muted small">Hippo's own AGENTS.md went from 55 lines to 5 this way. Its checks run with <code>npm run check</code> and on GitHub. They only cover Hippo's code, not the files on this page.</p>
         </li>
         <li>
           <div className="context-step-head"><strong>Test whether text still helps</strong><ByHand /></div>
